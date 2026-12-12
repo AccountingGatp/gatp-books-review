@@ -3,9 +3,10 @@
 import { send, sendError, body, HttpError, sameOrigin } from '../lib/http.js';
 import { readSession, startSession, endSession } from '../lib/session.js';
 import { safeEqual } from '../lib/secrets.js';
+import { qboEnv } from '../lib/qbo.js';
 import { failCount, recordFail, clearFails } from '../lib/store.js';
 
-const env = () => (String(process.env.QBO_ENVIRONMENT || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox');
+const env = () => qboEnv();
 
 export default async function handler(req, res) {
   try {
