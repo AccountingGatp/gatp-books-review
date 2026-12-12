@@ -36,6 +36,7 @@ with sync_playwright() as p:
 
     # 3. pull
     page.fill("#qPe", "2026-03-31")
+    page.click("summary:has-text('Report ranges')")
     page.select_option("#qMonths", "3")
     page.select_option("#qGl", "3")
     page.click("#qPull")
