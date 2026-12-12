@@ -1,0 +1,88 @@
+// GET /api/qbo/report?realm=<id>&kind=<kind>&...
+//   kind=info                         -> company name and the settings the pull needs
+//   kind=pl|bs|cf  &start&end         -> monthly statement grid
+//   kind=ar_aging|ap_aging &asof      -> aging summary grid
+//   kind=coa                          -> account list grid
+//   kind=gl  &start&end&cls&mc        -> general ledger grid (call once per month)
+// Every grid matches the layout of the QuickBooks export the app already reads.
+import { send, sendError, query, HttpError, method } from '../../lib/http.js';
+import { requireSession } from '../../lib/session.js';
+import { qboGet } from '../../lib/qbo.js';
+import { financialGrid, agingGrid, glGrid, glColumns, accountListGrid, tooLarge } from '../../lib/convert.js';
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const REPORT = { pl: 'ProfitAndLoss', bs: 'BalanceSheet', cf: 'CashFlow', ar_aging: 'AgedReceivables', ap_aging: 'AgedPayables' };
+const LABEL = { pl: 'Profit and Loss', bs: 'Balance Sheet', cf: 'Cash Flow', ar_aging: 'A/R Aging', ap_aging: 'A/P Aging', coa: 'Account list', gl: 'General ledger' };
+
+function dates(q, ...names) {
+  for (const n of names) if (!ISO.test(String(q[n] || ''))) throw new HttpError(400, `Parameter ${n} must be a date like 2026-12-31.`, 'bad_date');
+}
+
+export default async function handler(req, res) {
+  try {
+    method(req, ['GET']);
+    requireSession(req);
+    const q = query(req);
+    const realm = String(q.realm || '');
+    const kind = String(q.kind || '');
+    const name = String(q.name || '').slice(0, 200);
+
+    if (kind === 'info') {
+      const [ci, pr] = await Promise.all([qboGet(req, realm, `companyinfo/${realm}`), qboGet(req, realm, 'preferences')]);
+      const C = ci.CompanyInfo || {}, P = pr.Preferences || {};
+      const A = P.AccountingInfoPrefs || {};
+      return send(res, 200, {
+        name: C.CompanyName || C.LegalName || `Company ${realm}`,
+        country: C.Country || '',
+        fiscalYearStartMonth: C.FiscalYearStartMonth || A.FirstMonthOfFiscalYear || 'January',
+        classTracking: !!(A.ClassTrackingPerTxnLine || A.ClassTrackingPerTxn),
+        multiCurrency: !!(P.CurrencyPrefs && P.CurrencyPrefs.MultiCurrencyEnabled),
+        homeCurrency: (P.CurrencyPrefs && P.CurrencyPrefs.HomeCurrency && P.CurrencyPrefs.HomeCurrency.value) || '',
+        reportBasis: (P.ReportPrefs && P.ReportPrefs.ReportBasis) || '',
+      });
+    }
+
+    if (kind === 'pl' || kind === 'bs' || kind === 'cf') {
+      dates(q, 'start', 'end');
+      const params = { start_date: q.start, end_date: q.end, summarize_column_by: 'Month' };
+      if (kind !== 'cf') params.accounting_method = 'Accrual';
+      const r = await qboGet(req, realm, `reports/${REPORT[kind]}`, params);
+      const { grid, empty } = financialGrid(r, kind, name);
+      return send(res, 200, { kind, grid, empty, label: `QuickBooks: ${LABEL[kind]}, ${q.start} to ${q.end}` });
+    }
+
+    if (kind === 'ar_aging' || kind === 'ap_aging') {
+      dates(q, 'asof');
+      const r = await qboGet(req, realm, `reports/${REPORT[kind]}`, { report_date: q.asof, aging_method: 'Report_Date' });
+      const { grid, empty } = agingGrid(r, kind, name, q.asof);
+      return send(res, 200, { kind, grid, empty, label: `QuickBooks: ${LABEL[kind]} as of ${q.asof}` });
+    }
+
+    if (kind === 'coa') {
+      const all = [];
+      for (let start = 1; start < 20000; start += 1000) {
+        const r = await qboGet(req, realm, 'query', { query: `select * from Account startposition ${start} maxresults 1000` });
+        const page = (r.QueryResponse && r.QueryResponse.Account) || [];
+        all.push(...page);
+        if (page.length < 1000) break;
+      }
+      const { grid, empty } = accountListGrid(all, name);
+      return send(res, 200, { kind, grid, empty, label: `QuickBooks: ${LABEL.coa} (${all.length} accounts)` });
+    }
+
+    if (kind === 'gl') {
+      dates(q, 'start', 'end');
+      const cols = glColumns({ classTracking: q.cls === '1', multiCurrency: q.mc === '1' });
+      const r = await qboGet(req, realm, 'reports/GeneralLedger', {
+        start_date: q.start, end_date: q.end, accounting_method: 'Accrual', columns: cols.join(','),
+      });
+      if (tooLarge(r)) throw new HttpError(422, 'This date range has too many lines for one QuickBooks request.', 'too_large');
+      const { grid, empty } = glGrid(r, name);
+      return send(res, 200, { kind, grid, empty, label: `QuickBooks GL ${q.start} to ${q.end}` });
+    }
+
+    throw new HttpError(400, 'Unknown report kind.', 'bad_kind');
+  } catch (e) {
+    return sendError(res, e);
+  }
+}

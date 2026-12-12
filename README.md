@@ -1,0 +1,86 @@
+# GATP Books Review: QuickBooks Online edition
+
+The Books review app, plus a small server that connects to QuickBooks Online (QBO). Reviewers sign in, pick a client company, choose the period end and click **Pull reports**. The app fetches the reports straight from QBO and runs the same review as with uploaded files.
+
+| Pulled from QBO | API source |
+|---|---|
+| Profit and Loss by month (accrual) | `reports/ProfitAndLoss` |
+| Balance Sheet by month (accrual) | `reports/BalanceSheet` |
+| Cash Flow by month | `reports/CashFlow` |
+| A/R and A/P Aging Summary as of the period end | `reports/AgedReceivables`, `reports/AgedPayables` |
+| Account list (exact account types) | `query: select * from Account` |
+| General ledger, one call per month, with Class when the company tracks classes | `reports/GeneralLedger` |
+
+The **Reconciliation summary is not available through the QBO API**, so it is still uploaded as a file. Uploading files keeps working for every report.
+
+## How it fits together
+
+```
+public/index.html      the app (same review engine; adds sign-in, QuickBooks panel, server-backed history)
+public/exceljs.min.js  Excel writer used by the downloads
+api/auth.js            team sign-in (one shared password) and sign-out
+api/db.js              saved reviews / history (replaces claude.ai storage)
+api/qbo/connect.js     starts the Intuit sign-in for one company
+api/qbo/callback.js    Intuit returns here; tokens are stored encrypted
+api/qbo/companies.js   list and disconnect connected companies
+api/qbo/report.js      pulls one report and converts it to the layout the app reads
+lib/                   shared server code (tokens and refresh, storage, conversion)
+test/                  converter tests, browser end-to-end test, fixtures
+scripts/mock-server.js local run with a fake QuickBooks and fake storage
+```
+
+There are no npm dependencies. The functions use Node's built-in `fetch` and `crypto`.
+
+How the server handles QBO:
+- Access tokens are refreshed automatically. A short lock stops two requests from refreshing at the same time, because Intuit rotates the refresh token.
+- Tokens are encrypted (AES-256-GCM) before they are stored.
+- If a connection expires or is revoked in QuickBooks, the app shows "connect again".
+- Large GL months are split automatically when QuickBooks says a date range is too big.
+- The same `index.html` still works as a claude.ai artifact. With no server behind it, it hides the QuickBooks panel and uses the artifact's storage as before.
+
+## Setup
+
+### 1. Intuit developer app
+At developer.intuit.com, open your app, then **Keys & credentials**:
+- Scope: **Accounting** (`com.intuit.quickbooks.accounting`).
+- Add the **Redirect URI**: `https://<your-vercel-domain>/api/qbo/callback`. It must match `QBO_REDIRECT_URI` exactly, including `https` and with no trailing slash.
+- Development (sandbox) keys only connect to sandbox companies. To connect real client files, use the **production** keys and set `QBO_ENVIRONMENT=production`. Intuit asks for app details before it issues production keys, such as privacy policy and EULA URLs.
+
+### 2. GitHub and Vercel
+1. Push this folder to a GitHub repository.
+2. In Vercel: **Add New Project**, import the repository. Framework preset: **Other**. No build command is needed; `vercel.json` sets the output folder to `public`.
+3. In the project, go to **Storage**, add **Upstash for Redis** from the Marketplace, and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+4. Under **Settings, Environment Variables**, add:
+
+| Variable | Value |
+|---|---|
+| `QBO_CLIENT_ID` | from Intuit Keys & credentials |
+| `QBO_CLIENT_SECRET` | from Intuit Keys & credentials |
+| `QBO_ENVIRONMENT` | `sandbox` or `production` (must match the keys) |
+| `QBO_REDIRECT_URI` | `https://<your-vercel-domain>/api/qbo/callback` |
+| `APP_PASSWORD` | the team sign-in password |
+| `SESSION_SECRET` | random, at least 32 characters, e.g. `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | set by the Upstash integration (or use `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) |
+
+Optional: `TOKEN_ENCRYPTION_KEY` (a separate key for stored tokens), `SESSION_DAYS` (default 7), `QBO_MINOR_VERSION` (default 75).
+
+5. **Redeploy** after adding or changing variables.
+
+Don't change `SESSION_SECRET` (or `TOKEN_ENCRYPTION_KEY`) after companies are connected. Stored tokens can't be decrypted with a new key, so every company would need to be connected again.
+
+### 3. Use it
+1. Open the site and sign in with `APP_PASSWORD`.
+2. Under **QuickBooks Online**, click **Connect a company**, sign in to Intuit and choose the client company. As the firm's accountant user you can connect each client file once.
+3. Choose the company, the period end and the ranges, then click **Pull reports**. The review runs straight away; save it as before.
+
+Each pull makes about 20 read calls to QuickBooks: 2 for company settings, 6 reports, and 1 per GL month. Intuit counts these as CorePlus calls; the free Builder tier allows 500,000 a month.
+
+## Testing locally
+
+```
+npm test                    # converts QBO-shaped responses and runs them through the app's own parsers and checks
+node scripts/mock-server.js # http://localhost:3000, password test-password, fake QuickBooks company
+python3 test/e2e.py         # browser run against the mock server (needs Playwright)
+```
+
+The fixtures in `test/fixtures.js` follow the documented Reports API JSON shape. After the first pull from a real sandbox company, compare the totals with the same reports in QBO.

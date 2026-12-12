@@ -1,0 +1,14 @@
+{
+  "name": "gatp-books-review",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GATP Books Review with QuickBooks Online integration, deployed on Vercel",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev:mock": "node scripts/mock-server.js"
+  }
+}
