@@ -1,11 +1,13 @@
 // Local end-to-end harness: serves public/ and the real api/ handlers, with fake
-// Intuit (OAuth + Reports API) and fake Upstash Redis behind a patched fetch.
+// Intuit (OAuth + Reports API) and an in-process Postgres (PGlite) in place of Neon.
 // Run: node scripts/mock-server.js   then open http://localhost:3000 (password: test-password)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as F from '../test/fixtures.js';
+import { PGlite } from '@electric-sql/pglite';
+import { setQueryRunner } from '../lib/store.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 3000);
@@ -16,30 +18,11 @@ Object.assign(process.env, {
   QBO_AUTH_URL: `http://localhost:${PORT}/mock-intuit/authorize`,
   QBO_TOKEN_URL: 'http://mock-intuit/token', QBO_REVOKE_URL: 'http://mock-intuit/revoke', QBO_API_BASE: 'http://mock-intuit/api',
   APP_PASSWORD: 'test-password', SESSION_SECRET: 'x'.repeat(40),
-  KV_REST_API_URL: 'http://mock-redis', KV_REST_API_TOKEN: 'mock',
 });
 
-// ---- fake Redis ----
-const kv = new Map(), sets = new Map(), ttl = new Map();
-const alive = k => { const t = ttl.get(k); if (t && Date.now() > t) { kv.delete(k); ttl.delete(k); return false; } return kv.has(k); };
-function redisCmd([c, ...a]) {
-  c = c.toUpperCase();
-  if (c === 'GET') return alive(a[0]) ? kv.get(a[0]) : null;
-  if (c === 'SET') {
-    const nx = a.includes('NX'), pxI = a.indexOf('PX');
-    if (nx && alive(a[0])) return null;
-    kv.set(a[0], a[1]); if (pxI > 0) ttl.set(a[0], Date.now() + Number(a[pxI + 1])); else ttl.delete(a[0]);
-    return 'OK';
-  }
-  if (c === 'DEL') { let n = 0; for (const k of a) { n += kv.delete(k) || sets.delete(k) ? 1 : 0; } return n; }
-  if (c === 'MGET') return a.map(k => (alive(k) ? kv.get(k) : null));
-  if (c === 'INCR') { const v = (Number(alive(a[0]) ? kv.get(a[0]) : 0) || 0) + 1; kv.set(a[0], String(v)); return v; }
-  if (c === 'EXPIRE') { ttl.set(a[0], Date.now() + Number(a[1]) * 1000); return 1; }
-  if (c === 'SADD') { const s = sets.get(a[0]) || new Set(); a.slice(1).forEach(x => s.add(x)); sets.set(a[0], s); return 1; }
-  if (c === 'SREM') { const s = sets.get(a[0]); if (s) a.slice(1).forEach(x => s.delete(x)); return 1; }
-  if (c === 'SMEMBERS') return [...(sets.get(a[0]) || [])];
-  throw new Error('mock redis: unsupported ' + c);
-}
+// ---- local Postgres (PGlite) in place of Neon ----
+const pg = new PGlite();
+setQueryRunner(async (text, params) => (await pg.query(text, params)).rows);
 
 // ---- fake Intuit ----
 let tokenSeq = 0, currentRefresh = null;
@@ -92,11 +75,6 @@ function intuit(url, init) {
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   const s = String(url);
-  if (s.startsWith('http://mock-redis')) {
-    const body = JSON.parse(init.body);
-    if (s.endsWith('/pipeline')) return json(body.map(c => ({ result: redisCmd(c) })));
-    return json({ result: redisCmd(body) });
-  }
   if (s.startsWith('http://mock-intuit')) return intuit(s, init);
   return realFetch(url, init);
 };

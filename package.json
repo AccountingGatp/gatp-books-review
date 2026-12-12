@@ -10,5 +10,11 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "dev:mock": "node scripts/mock-server.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }

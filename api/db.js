@@ -6,7 +6,7 @@
 //   {op:'list', path:'clients', orderBy, dir, limit} -> {docs:[{id,data}]}
 import { send, sendError, body, HttpError, method } from '../lib/http.js';
 import { requireSession } from '../lib/session.js';
-import { redis, pipeline } from '../lib/store.js';
+import { docGet, docSet, docList } from '../lib/store.js';
 import { randomId } from '../lib/secrets.js';
 
 const SEG = /^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
@@ -20,8 +20,6 @@ function parsePath(p, want) {
   return segs;
 }
 
-const docKey = segs => 'db:doc:' + segs.join('/');
-const colKey = segs => 'db:col:' + segs.join('/');
 
 export default async function handler(req, res) {
   try {
@@ -32,8 +30,8 @@ export default async function handler(req, res) {
 
     if (op === 'get') {
       const s = parsePath(b.path, 'doc');
-      const v = await redis('GET', docKey(s));
-      return send(res, 200, { exists: v != null, id: s[s.length - 1], data: v != null ? JSON.parse(v) : null });
+      const v = await docGet(s.join('/'));
+      return send(res, 200, { exists: v != null, id: s[s.length - 1], data: v });
     }
 
     if (op === 'set' || op === 'add') {
@@ -43,19 +41,13 @@ export default async function handler(req, res) {
       else { const c = parsePath(b.path, 'col'); s = [...c, Date.now().toString(36) + randomId(6).replace(/[^A-Za-z0-9]/g, 'x')]; }
       const json = JSON.stringify(b.data);
       if (json.length > 900_000) throw new HttpError(413, 'This saved item is too large to store.', 'quota_exceeded');
-      await pipeline([
-        ['SET', docKey(s), json],
-        ['SADD', colKey(s.slice(0, -1)), s[s.length - 1]],
-      ]);
+      await docSet(s.join('/'), s.slice(0, -1).join('/'), s[s.length - 1], b.data);
       return send(res, 200, { ok: true, id: s[s.length - 1] });
     }
 
     if (op === 'list') {
       const c = parsePath(b.path, 'col');
-      const ids = (await redis('SMEMBERS', colKey(c))) || [];
-      if (!ids.length) return send(res, 200, { docs: [] });
-      const vals = await redis('MGET', ...ids.map(id => docKey([...c, id])));
-      let docs = ids.map((id, i) => ({ id, data: vals[i] != null ? JSON.parse(vals[i]) : null })).filter(d => d.data);
+      let docs = (await docList(c.join('/'))).filter(d => d.data);
       if (b.orderBy) {
         const f = String(b.orderBy), dir = b.dir === 'desc' ? -1 : 1;
         docs.sort((x, y) => { const a = x.data[f], z = y.data[f]; return (a > z ? 1 : a < z ? -1 : 0) * dir; });

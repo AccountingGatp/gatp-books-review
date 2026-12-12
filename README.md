@@ -24,12 +24,24 @@ api/qbo/connect.js     starts the Intuit sign-in for one company
 api/qbo/callback.js    Intuit returns here; tokens are stored encrypted
 api/qbo/companies.js   list and disconnect connected companies
 api/qbo/report.js      pulls one report and converts it to the layout the app reads
-lib/                   shared server code (tokens and refresh, storage, conversion)
-test/                  converter tests, browser end-to-end test, fixtures
-scripts/mock-server.js local run with a fake QuickBooks and fake storage
+lib/                   shared server code (tokens and refresh, Neon storage, conversion)
+db/schema.sql          the database tables (created automatically; the file is for reference)
+test/                  converter and storage tests, browser end-to-end test, fixtures
+scripts/mock-server.js local run with a fake QuickBooks and an in-process Postgres
 ```
 
-There are no npm dependencies. The functions use Node's built-in `fetch` and `crypto`.
+The only runtime dependency is `@neondatabase/serverless`, Neon's driver for serverless functions; Vercel installs it from `package.json`. `@electric-sql/pglite` is a dev dependency used only by the local tests.
+
+### Database (Neon Postgres)
+
+| Table | Holds |
+|---|---|
+| `qbo_connections` | one row per connected company and environment; tokens are encrypted inside `data` |
+| `app_docs` | saved reviews and client history (statuses, notes, learned payees, account corrections) |
+| `app_locks` | short locks so two requests never refresh the same company's token at once |
+| `auth_failures` | sign-in attempts per IP, for the 10-tries-per-15-minutes limit |
+
+The tables are created on first use. You can also run `db/schema.sql` in the Neon SQL Editor beforehand.
 
 How the server handles QBO:
 - Access tokens are refreshed automatically. A short lock stops two requests from refreshing at the same time, because Intuit rotates the refresh token.
@@ -49,7 +61,7 @@ At developer.intuit.com, open your app, then **Keys & credentials**:
 ### 2. GitHub and Vercel
 1. Push this folder to a GitHub repository.
 2. In Vercel: **Add New Project**, import the repository. Framework preset: **Other**. No build command is needed; `vercel.json` sets the output folder to `public`.
-3. In the project, go to **Storage**, add **Upstash for Redis** from the Marketplace, and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+3. In the project, go to **Storage**, choose **Neon** (Serverless Postgres), and create or link a database for this project. This sets `DATABASE_URL`. If you already have a Neon project, you can instead add `DATABASE_URL` yourself with the connection string from the Neon console (Connect, pooled connection).
 4. Under **Settings, Environment Variables**, add:
 
 | Variable | Value |
@@ -60,7 +72,7 @@ At developer.intuit.com, open your app, then **Keys & credentials**:
 | `QBO_REDIRECT_URI` | `https://<your-vercel-domain>/api/qbo/callback` |
 | `APP_PASSWORD` | the team sign-in password |
 | `SESSION_SECRET` | random, at least 32 characters, e.g. `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | set by the Upstash integration (or use `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) |
+| `DATABASE_URL` | set by the Neon integration, or your Neon connection string (`POSTGRES_URL` also works) |
 
 Optional: `TOKEN_ENCRYPTION_KEY` (a separate key for stored tokens), `SESSION_DAYS` (default 7), `QBO_MINOR_VERSION` (default 75).
 
@@ -78,7 +90,8 @@ Each pull makes about 20 read calls to QuickBooks: 2 for company settings, 6 rep
 ## Testing locally
 
 ```
-npm test                    # converts QBO-shaped responses and runs them through the app's own parsers and checks
+npm install                 # once
+npm test                    # converter tests (through the app's own parsers and checks) and storage tests on real Postgres SQL
 node scripts/mock-server.js # http://localhost:3000, password test-password, fake QuickBooks company
 python3 test/e2e.py         # browser run against the mock server (needs Playwright)
 ```

@@ -3,7 +3,7 @@
 import { send, sendError, body, HttpError, sameOrigin } from '../lib/http.js';
 import { readSession, startSession, endSession } from '../lib/session.js';
 import { safeEqual } from '../lib/secrets.js';
-import { redis } from '../lib/store.js';
+import { failCount, recordFail, clearFails } from '../lib/store.js';
 
 const env = () => (String(process.env.QBO_ENVIRONMENT || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox');
 
@@ -25,16 +25,14 @@ export default async function handler(req, res) {
 
     // Slow down guessing: 10 attempts per IP per 15 minutes.
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
-    const rk = `auth:fail:${ip}`;
-    const fails = Number(await redis('GET', rk)) || 0;
+    const fails = await failCount(ip);
     if (fails >= 10) throw new HttpError(429, 'Too many attempts. Wait 15 minutes and try again.', 'rate');
 
     if (typeof b.password !== 'string' || !safeEqual(b.password, pw)) {
-      await redis('INCR', rk);
-      await redis('EXPIRE', rk, 900);
+      await recordFail(ip, 900);
       throw new HttpError(401, 'Wrong password.', 'bad_password');
     }
-    await redis('DEL', rk);
+    await clearFails(ip);
     startSession(req, res);
     return send(res, 200, { ok: true });
   } catch (e) {
