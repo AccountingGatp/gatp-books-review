@@ -7,7 +7,7 @@
 // Every grid matches the layout of the QuickBooks export the app already reads.
 import { send, sendError, query, HttpError, method } from '../../lib/http.js';
 import { requireSession } from '../../lib/session.js';
-import { qboGet } from '../../lib/qbo.js';
+import { qboGet, rememberName } from '../../lib/qbo.js';
 import { financialGrid, agingGrid, glGrid, glColumns, accountListGrid, tooLarge } from '../../lib/convert.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,8 +31,10 @@ export default async function handler(req, res) {
       const [ci, pr] = await Promise.all([qboGet(req, realm, `companyinfo/${realm}`), qboGet(req, realm, 'preferences')]);
       const C = ci.CompanyInfo || {}, P = pr.Preferences || {};
       const A = P.AccountingInfoPrefs || {};
+      const coName = C.CompanyName || C.LegalName || `Company ${realm}`;
+      await rememberName(req, realm, coName).catch(() => {});
       return send(res, 200, {
-        name: C.CompanyName || C.LegalName || `Company ${realm}`,
+        name: coName,
         country: C.Country || '',
         fiscalYearStartMonth: C.FiscalYearStartMonth || A.FirstMonthOfFiscalYear || 'January',
         classTracking: !!(A.ClassTrackingPerTxnLine || A.ClassTrackingPerTxn),

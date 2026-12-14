@@ -2007,7 +2007,8 @@ function qRender(){
   if(cur&&Q.cos.some(c=>c.realmId===cur))sel.value=cur;
   const has=!!sel.value;
   $('#qPull').disabled=!has||Q.busy;$('#qDisc').disabled=!has||Q.busy;$('#qConnect').disabled=Q.busy;
-  $('#qEnv').textContent=Q.env==='production'?'Live companies':'Sandbox';
+  const selCo=Q.cos.find(c=>c.realmId===sel.value);const live=selCo?selCo.live:Q.env==='production';
+  $('#qEnv').textContent=live?'Live company':'Sandbox';
 }
 async function qLoad(select){
   const r=await api('/api/qbo/companies');Q.cos=r.companies||[];Q.env=r.env||Q.env;
@@ -2073,6 +2074,7 @@ async function qPull(){
     if(glN)ok.push(`${KINDS.gl} (${glMonths.length} month${glMonths.length>1?'s':''})`);else none.push(KINDS.gl);
     $('#client').value=name;$('#pe').value=pe;
     if(hasAny()){recompute();loadHistory();location.hash='findings'}
+    qLoad(realm).catch(()=>{});
     const parts=[ok.length?`Pulled from QuickBooks for ${name}: ${ok.join(', ')}.`:'Nothing could be pulled.',none.length?`No data for the period: ${none.join(', ')}.`:'',errs.length?`Problems: ${errs.join(' · ')}`:'','Upload the reconciliation summary to add the reconciliation checks.'].filter(Boolean);
     qMsg(parts.join(' '),errs.length>0||!ok.length);msg('');
   }catch(e){
