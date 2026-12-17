@@ -1033,7 +1033,26 @@ function parseRecon(grid){
   const meta=grid.slice(0,hr).map(r=>r.map(txt).find(Boolean)||'').filter(Boolean);
   const rows=[];for(let r=hr+1;r<grid.length;r++){const row=grid[r];const a=txt(row[ia<0?0:ia]);if(!a)continue;const stmt=parseDate(row[is]);if(!stmt)continue;rows.push({account:a,type:it>=0?txt(row[it]):'',stmt,rec:ir>=0?parseDate(row[ir]):null})}
   if(!rows.length)throw new Error('No reconciliation rows were found.');
-  return {kind:'recon',company:meta[0]||'',rows};
+  // The Summary screen may export the report title first, or have no company at
+  // all. Never interpret these generic headings or date lines as a company.
+  const generic=v=>/^(?:reconcil(?:e|iation|iation summary|iation report|iation history|ed accounts?)|reconciliation summary report|reconcile summary|summary|history by account|banking activity|banking|accounting|quickbooks(?: online)?|account list)(?:\s*[-:–]\s*|\s*$)/i.test(v)||/^(?:as of|report period|period ending|statement ending|date range|from |through |generated|printed|last updated)/i.test(v)||/^(?:all dates|[A-Za-z]{3,9} \d{4}|\d{4}-\d{2}-\d{2}\s+(?:to|through|-)\s+\d{4}-\d{2}-\d{2})$/i.test(v)||!!parseDate(v);
+  const named=meta.find(v=>/^(?:company|client)(?: name)?\s*:/i.test(v));
+  const company=named?named.replace(/^(?:company|client)(?: name)?\s*:\s*/i,''):meta.find(v=>!generic(v))||'';
+  return {kind:'recon',company,rows};
+}
+function encodeRecon(report){
+  if(!report||!Array.isArray(report.rows)||!report.rows.length)throw new Error('No reconciliation rows to save.');
+  return {kind:'recon',company:String(report.company||''),rows:report.rows.map(r=>({
+    account:r.account,type:r.type,stmt:r.stmt.toISOString().slice(0,10),rec:r.rec?r.rec.toISOString().slice(0,10):null
+  }))};
+}
+function decodeRecon(report){
+  if(!report||report.kind!=='recon'||!Array.isArray(report.rows)||!report.rows.length)throw new Error('Saved reconciliation is invalid. Upload the summary again.');
+  const rows=report.rows.map(r=>{
+    if(!r||typeof r.account!=='string'||!r.account.trim()||!validISO(r.stmt)||(r.rec!=null&&!validISO(r.rec)))throw new Error('Saved reconciliation contains an invalid row.');
+    return {account:r.account,type:String(r.type||''),stmt:parseDate(r.stmt),rec:r.rec?parseDate(r.rec):null};
+  });
+  return {kind:'recon',company:String(report.company||''),rows};
 }
 function parseAccountList(grid){
   grid=(grid||[]).map(r=>Array.isArray(r)?r:[]);
@@ -1254,7 +1273,7 @@ function sampleGrid(){
   rows.push([],['TOTAL'],[],['Accrual Basis  Friday, November 27, 2026  10:15 AM GMT+05:30']);
   return rows;
 }
-return {DEF,TYPES,TMAP,CHECKS,ORDER,reportRanges,validISO,csvGrid,payAccounts,computeMetrics,fmtM,uncatCandidates,ten99,run1099,t99Year,mlabel,parseAging,runAging,runCashflow,mergeGL,noClassLines,classSummary,vendorList,passRule,sliceRep,chg,parseAccountList,typeHints,typeFromList,detectKind,parseReport,parseRecon,runFinancials,runRecon,reconStatus,plFlags,bsGroup,bsSection,monthEnd,sortF,parseGrid,parseAmt,parseDate,classify,buildModel,runChecks,vendorCounts,sampleGrid,fmtD,fmtA,mkey,nname,hash};
+return {DEF,TYPES,TMAP,CHECKS,ORDER,reportRanges,validISO,csvGrid,payAccounts,computeMetrics,fmtM,uncatCandidates,ten99,run1099,t99Year,mlabel,parseAging,runAging,runCashflow,mergeGL,noClassLines,classSummary,vendorList,passRule,sliceRep,chg,parseAccountList,typeHints,typeFromList,detectKind,parseReport,parseRecon,encodeRecon,decodeRecon,runFinancials,runRecon,reconStatus,plFlags,bsGroup,bsSection,monthEnd,sortF,parseGrid,parseAmt,parseDate,classify,buildModel,runChecks,vendorCounts,sampleGrid,fmtD,fmtA,mkey,nname,hash};
 })();
 </script>
 <script id="export">
@@ -1512,6 +1531,7 @@ const QGROUPS=[['Transactions we need details on',['uncat','misc','xfer','person
 const blankReports=()=>({gl:null,pl:null,bs:null,cf:null,ar_aging:null,ap_aging:null,recon:null,coa:null});
 let st={rep:blankReports(),files:{},company:'',model:null,findings:[],status:{},note:{},qtext:{},overrides:{},settings:{...E.DEF},hist:null,histReviews:[],sample:false,expanded:{},filter:{cat:'all',sev:'all',st:'open',q:''},onlyFlag:true,glParts:[],t99:{},t99Show:'need',agSort:'total',agOnly:false,ncScope:'pl',ncQ:'',vQ:'',vShow:'all',finStmt:'pl',finKey:null,finShow:'all',finOpen:null};
 let db=null,dl=null;
+st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.loadingFiles=false;st.saving=false;
 const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
 const ckey=s=>String(s||'').toLowerCase().replace(/\b(llc|inc|pllc|ltd|corp|co)\b/g,'').replace(/[^a-z0-9]+/g,'');
 function msg(t,err){const m=$('#msg');m.textContent=t||'';m.className='msg'+(err?' err':'')}
@@ -1521,15 +1541,31 @@ function peDate(){const v=$('#pe').value;if(!v)return null;const [y,m,d]=v.split
 function isoD(d){return d?d.toISOString().slice(0,10):''}
 function hasAny(){const r=st.rep;return Object.values(r).some(Boolean)}
 function renderKinds(){$('#kinds').innerHTML=Object.keys(KINDS).map(k=>`<li class="${st.rep[k]?'ok':''}"><b>${KINDS[k]}</b><span>${st.rep[k]?esc(st.files[k]):esc(HOW[k])}</span></li>`).join('')}
-function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};st.finKey=null;st.finOpen=null;$('#client').value='';$('#pe').value=''}
+function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};st.finKey=null;st.finOpen=null;$('#client').value='';$('#pe').value='';updateReviewControls()}
 // add one parsed report; returns a message
 function addReport(kind,grid,label,isSample){
   let obj;
   if(kind==='gl')obj=E.parseGrid(grid);else if(kind==='recon')obj=E.parseRecon(grid);else if(kind==='coa')obj=E.parseAccountList(grid);else if(kind==='ar_aging'||kind==='ap_aging')obj=E.parseAging(grid,kind);else obj=E.parseReport(grid,kind);
   const company=kind==='gl'?(obj.meta.title[0]||''):obj.company;
   if(st.sample&&!isSample)resetAll();
-  if(st.company&&company&&ckey(company)!==ckey(st.company)){resetAll()}
-  if(company&&!st.company)st.company=company;
+  if(kind==='recon'){
+    const active=st.company||$('#client').value.trim();
+    if(active&&company&&ckey(company)!==ckey(active)){
+      // Differing display/legal names are possible. Require an explicit
+      // choice; even accepting a name mismatch must never reset the review.
+      if(!window.confirm('The reconciliation file says "'+company+'", but the active review is "'+active+'". Does this file belong to the active client? Existing reports will be kept.')){
+        throw new Error('Reconciliation was not imported. Existing review data was kept.');
+      }
+    }
+    if(active){obj.company=active;if(!st.company)st.company=active}
+    st.reconDirty=true;st.reconSavedAt=null;st.reconBinding=null;
+  }else if(st.company&&company&&ckey(company)!==ckey(st.company)){
+    // Never silently discard a review merely because another file has a
+    // different heading. A new review is allowed only on explicit agreement.
+    if(!window.confirm('This report says "'+company+'", but the current review is "'+st.company+'". Start a new review and clear the current reports?'))throw new Error('Report was not imported. Existing review data was kept.');
+    resetAll();
+  }
+  if((kind==='recon'?obj.company:company)&&!st.company)st.company=kind==='recon'?obj.company:company;
   if(kind==='gl'){st.glParts=(st.glParts||[]).filter(x=>x.label!==label);st.glParts.push({label,obj});st.rep.gl=E.mergeGL(st.glParts.map(x=>x.obj));st.files.gl=st.glParts.length>1?`${st.glParts.length} files: ${st.glParts.map(x=>x.label).join(', ')}`:label;st.sample=!!isSample;if(!$('#client').value.trim()&&st.company)$('#client').value=st.company;return `${KINDS.gl}: ${label}${st.glParts.length>1?` (merged with ${st.glParts.length-1} other file${st.glParts.length>2?'s':''}${st.rep.gl.dupSkipped?`; ${st.rep.gl.dupSkipped} overlapping lines skipped`:''})`:''}`}
   st.rep[kind]=obj;st.files[kind]=label;st.sample=!!isSample;
   if(!$('#client').value.trim()&&st.company)$('#client').value=st.company;
@@ -1556,7 +1592,8 @@ function recompute(){
   st.findings=E.sortF(F);
   const prev=(st.hist&&st.hist.statuses)||{};
   for(const f of st.findings){const p=prev[f.id];f.prev=p||null;if(!st.status[f.id]&&p&&p.s==='ignored'){st.status[f.id]='ignored';if(!st.note[f.id])st.note[f.id]=p.n||''}}
-  $('#saveBtn').disabled=false;
+  if(st.rep.recon&&!st.reconBinding)st.reconBinding=reconContext();
+  updateReviewControls();
   render();
 }
 function render(){document.body.classList.add('has-data');renderKinds();renderTiles();renderFindings();renderQuestions();renderFinancials();renderMetrics();renderUncatPick();renderAging();renderRecon();renderVendors();render1099();renderClass();renderAccounts();renderHistory()}
@@ -1691,10 +1728,11 @@ function renderRecon(){
   const el=$('#recon');const RC=st.rep.recon;
   if(!RC){el.innerHTML='<p class="empty">Reconciliation status is not available from the QuickBooks API (including Client Overview → Banking Activity). Open Accounting → Reconcile → Summary in QuickBooks. Upload the account-level CSV or Excel file using Upload files above; include Account, Type, Statement ending date and Reconciled on. If no export is available, copy the summary rows to Excel with these headings. No reconciliation status is assumed without that report.</p>';return}
   const pe=periodEnd();const rows=E.reconStatus(RC,st.settings,{periodEnd:pe});const B=st.rep.bs;
+  const source=st.reconDirty?'Uploaded — click Save review to save with this client and period.':st.reconSavedAt?'Saved for this client and period.':'Loaded reconciliation summary.';
   const nk=s=>String(s||'').toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim();
   const bal=a=>{if(!B)return null;const k=nk(a.split(':').pop());const r=B.rows.find(x=>!x.total&&nk(x.name)===k);return r?r.vals[r.vals.length-1]:null};
   const never=st.findings.filter(f=>f.check==='rec_never');
-  el.innerHTML=`<p class="note-s">Period end ${E.fmtD(pe)}. Bank accounts are current when the last statement ends within 5 days of period end; credit cards within ${st.settings.ccDays} days (one statement cycle).</p><table class="stack ft"><thead><tr><th>Account</th><th>Type</th><th>Statement end</th><th>Reconciled on</th><th>Status</th><th class="r">Balance per books</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.ok?'':'flag'}"><td>${esc(r.account)}</td><td>${esc(r.type)}</td><td class="nw">${E.fmtD(r.stmt)}</td><td class="nw">${E.fmtD(r.rec)}</td><td class="${r.ok?'st-ok':'st-bad'}">${r.ok?'Current':`Behind ${r.late} days`}</td><td class="amt">${E.fmtA(bal(r.account))}</td></tr>`).join('')}${never.map(f=>`<tr class="flag"><td>${esc(f.account)}</td><td></td><td></td><td></td><td class="st-bad">Never reconciled</td><td class="amt">${E.fmtA(f.amount)}</td></tr>`).join('')}</tbody></table>${B?'':'<p class="note-s">Add the Balance Sheet to also find bank and card accounts that have never been reconciled.</p>'}`;
+  el.innerHTML=`<p class="note-s"><b>${esc(source)}</b> ${esc(st.files.recon||'')}</p><p class="note-s">Period end ${E.fmtD(pe)}. Bank accounts are current when the last statement ends within 5 days of period end; credit cards within ${st.settings.ccDays} days (one statement cycle).</p><table class="stack ft"><thead><tr><th>Account</th><th>Type</th><th>Statement end</th><th>Reconciled on</th><th>Status</th><th class="r">Balance per books</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.ok?'':'flag'}"><td>${esc(r.account)}</td><td>${esc(r.type)}</td><td class="nw">${E.fmtD(r.stmt)}</td><td class="nw">${E.fmtD(r.rec)}</td><td class="${r.ok?'st-ok':'st-bad'}">${r.ok?'Current':`Behind ${r.late} days`}</td><td class="amt">${E.fmtA(bal(r.account))}</td></tr>`).join('')}${never.map(f=>`<tr class="flag"><td>${esc(f.account)}</td><td></td><td></td><td></td><td class="st-bad">Never reconciled</td><td class="amt">${E.fmtA(f.amount)}</td></tr>`).join('')}</tbody></table>${B?'':'<p class="note-s">Add the Balance Sheet to also find bank and card accounts that have never been reconciled.</p>'}`;
 }
 function vendorsFiltered(){if(!st.model)return [];const q=st.vQ.toLowerCase();return E.vendorList(st.model).filter(v=>(st.vShow!=='multi'||v.multi)&&(!q||(v.name+' '+v.variants.join(' ')+' '+v.accts.map(a=>a.account).join(' ')).toLowerCase().includes(q)))}
 function renderVendors(){
@@ -1840,12 +1878,15 @@ function renderHistory(){
   if(!name){el.innerHTML='<p class="empty">Enter a client name to see its saved reviews.</p>';return}
   const H=st.hist;const vc=H&&H.vendors?Object.keys(H.vendors).length:0,ic=H&&H.statuses?Object.values(H.statuses).filter(s=>s.s==='ignored').length:0;
   const R=st.histReviews;
-  el.innerHTML=`<p class="note-s">${esc(name)}: ${vc} payees learned from past reviews, ${ic} items marked OK, ${H&&H.overrides?Object.keys(H.overrides).length:0} account-type corrections.</p>`+(R.length?`<table class="stack hist"><thead><tr><th>Period end</th><th>Saved</th><th>Reviewer</th><th>Reports</th><th class="r">Findings</th><th class="r">Open</th><th class="r">Asked client</th><th class="r">Fixed</th><th class="r">Ignored</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r.period)}</td><td>${esc(r.atLabel)}</td><td>${esc(r.reviewer)}</td><td>${esc(r.kinds)}</td><td class="amt">${esc(r.total)}</td><td class="amt">${esc(r.open)}</td><td class="amt">${esc(r.client)}</td><td class="amt">${esc(r.fixed)}</td><td class="amt">${esc(r.ignored)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No saved reviews for this client yet. Save review stores statuses, notes, questions, learned payees and account corrections.</p>');
+  el.innerHTML=`<p class="note-s">${esc(name)}: ${vc} payees learned from past reviews, ${ic} items marked OK, ${H&&H.overrides?Object.keys(H.overrides).length:0} account-type corrections.</p>`+(R.length?`<table class="stack hist"><thead><tr><th>Period end</th><th>Saved</th><th>Reviewer</th><th>Reports</th><th class="r">Findings</th><th class="r">Open</th><th class="r">Asked client</th><th class="r">Fixed</th><th class="r">Ignored</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r.period)}</td><td>${esc(r.atLabel)}</td><td>${esc(r.reviewer)}</td><td>${esc(r.kinds)}</td><td class="amt">${esc(r.total)}</td><td class="amt">${esc(r.open)}</td><td class="amt">${esc(r.client)}</td><td class="amt">${esc(r.fixed)}</td><td class="amt">${esc(r.ignored)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No saved reviews for this client yet. Save review stores reconciliation summaries for the client and period, statuses, notes, questions, learned payees and account corrections.</p>');
 }
 // ---------- file intake ----------
 async function readFiles(list){
   const files=[...list];if(!files.length)return;
+  if(Q.busy||st.saving||st.loadingFiles){msg('Wait for the current pull, upload or save to finish.',true);return}
+  st.loadingFiles=true;updateReviewControls();qRender();
   const out=[],errs=[];
+  try{
   for(const f of files){
     try{
       const lower=f.name.toLowerCase(),isText=/\.(csv|txt)$/.test(lower);let sheets;
@@ -1862,15 +1903,16 @@ async function readFiles(list){
       if(!done)errs.push(`${f.name}: ${last||'no usable sheet'}`);
     }catch(e){errs.push(`${f.name}: ${e.message}`)}
   }
-  if(out.length){recompute();loadHistory()}
+  if(out.length){recompute();const warning=await restoreSavedRecon();if(warning)errs.push(warning);loadHistory()}
   const basisWarn=st.findings.some(f=>f.check==='basis')?' The P&L and Balance Sheet are on different bases; ask for accrual-basis versions before relying on the comparison.':'';
-  msg([out.length?'Loaded '+out.join('; ')+'.':'',errs.join(' '),basisWarn].filter(Boolean).join(' '),errs.length>0||!!basisWarn);
+  msg([out.length?'Loaded '+out.join('; ')+'.':'',st.reconDirty&&out.some(x=>x.startsWith(KINDS.recon+':'))?'Existing reports kept. Click Save review to save the reconciliation.':'',errs.join(' '),basisWarn].filter(Boolean).join(' '),errs.length>0||!!basisWarn);
+  }finally{st.loadingFiles=false;updateReviewControls();qRender()}
 }
 $('#file').addEventListener('change',e=>{readFiles(e.target.files);e.target.value=''});
 const drop=$('#drop');['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||e.target===drop)drop.classList.remove('on')}));
 document.addEventListener('drop',e=>{const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length)readFiles(fs)});
-$('#pe').addEventListener('change',()=>recompute());
-$('#client').addEventListener('change',()=>{loadHistory()});
+$('#pe').addEventListener('change',()=>reviewContextChanged());
+$('#client').addEventListener('change',()=>reviewContextChanged());
 document.querySelectorAll('[data-set]').forEach(i=>i.addEventListener('change',()=>{if(i.tagName==='SELECT')st.settings[i.dataset.set]=i.value;else{const v=Number(i.value);if(!(isFinite(v)&&v>=0))return;st.settings[i.dataset.set]=v}setInputsFromSettings();recompute()}));
 $('#tiles').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;st.filter.cat=st.filter.cat===b.dataset.cat?'all':b.dataset.cat;$('#fCat').value=st.filter.cat;location.hash='findings';renderTiles();renderFindings()});
 [['#fCat','cat'],['#fSev','sev'],['#fSt','st']].forEach(([s,k])=>$(s).addEventListener('change',e=>{st.filter[k]=e.target.value;renderTiles();renderFindings()}));
@@ -1983,12 +2025,70 @@ function route(){const v=(location.hash||'#findings').slice(1);const ok=VIEWS.in
 window.addEventListener('hashchange',route);
 // ---------- saved history (db) ----------
 const withTimeout=(p,ms=10000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout',message:'Saved data could not be reached yet.'}),ms))]);
+function reconContext(){
+  const name=(st.company||$('#client').value.trim()).trim(),period=$('#pe').value;
+  if(!name||!E.validISO(period))return null;
+  const realm=st.realm?String(st.realm):null;
+  const scope=realm?'qbo-'+realm:'manual-'+(slug(name)||'client')+'-'+E.hash(name.toLowerCase().trim());
+  return {name,period,realm,scope};
+}
+const sameReconContext=(a,b)=>!!(a&&b&&a.scope===b.scope&&a.period===b.period);
+const reconPath=c=>'reconciliations/'+c.scope+'/periods/'+c.period;
+function updateReviewControls(){
+  const busy=st.loadingFiles||st.saving||(typeof Q!=='undefined'&&Q.busy);
+  $('#file').disabled=busy;
+  $('#saveBtn').disabled=busy||!hasAny();
+  $('#client').disabled=busy;$('#pe').disabled=busy;
+}
+function clearRecon(){
+  st.rep.recon=null;delete st.files.recon;st.reconDirty=false;st.reconSavedAt=null;st.reconBinding=null;
+  if(!hasAny()){document.body.classList.remove('has-data');renderKinds();updateReviewControls()}
+}
+async function saveReconciliation(){
+  if(!st.rep.recon||(!st.reconDirty&&st.reconSavedAt))return;
+  const ctx=reconContext();
+  if(!ctx)throw new Error('Enter the client name and period end to save the reconciliation.');
+  if(st.reconBinding&&!sameReconContext(ctx,st.reconBinding))throw new Error('Reconciliation belongs to a different review period. Upload it for this period or return to the original review.');
+  const now=Date.now(),report=st.rep.recon,document={version:1,...ctx,label:st.files.recon||'Reconciliation summary',report:E.encodeRecon(report),savedAt:now};
+  await withTimeout(db.doc(reconPath(ctx)).set(document));
+  if(st.rep.recon===report&&sameReconContext(ctx,reconContext())){st.reconBinding=ctx;st.reconDirty=false;st.reconSavedAt=now;renderRecon()}
+}
+async function restoreSavedRecon(){
+  if(!db||st.sample||st.rep.recon)return '';
+  const ctx=reconContext();
+  if(!ctx)return '';
+  try{
+    const snap=await withTimeout(db.doc(reconPath(ctx)).get());
+    // Ignore old asynchronous responses after a switch or a newer upload.
+    if(!sameReconContext(ctx,reconContext())||st.rep.recon||!snap.exists)return '';
+    const d=snap.data();
+    if(d.version!==1||!sameReconContext(d,ctx)||d.realm!==ctx.realm||(!ctx.realm&&d.name.toLowerCase().trim()!==ctx.name.toLowerCase().trim()))throw new Error('Saved reconciliation has a different client or period.');
+    const report=E.decodeRecon(d.report);
+    report.company=ctx.name;st.rep.recon=report;st.files.recon=d.label||'Saved reconciliation summary';
+    st.reconBinding=ctx;st.reconDirty=false;st.reconSavedAt=d.savedAt||null;
+    recompute();return '';
+  }catch(e){return sameReconContext(ctx,reconContext())?'Existing reports kept. Could not restore saved reconciliation: '+(e.message||'Unknown error'):''}
+}
+async function reviewContextChanged(){
+  const ctx=reconContext(),prev=st.reconBinding;
+  if(st.rep.recon&&prev&&!sameReconContext(ctx,prev)){
+    if(st.reconDirty&&!window.confirm('The reconciliation has not been saved. Switch review period and remove it from the current view?')){
+      $('#pe').value=prev.period;
+      if(!st.company)$('#client').value=prev.name;
+      return;
+    }
+    clearRecon();
+  }
+  recompute();const warning=await restoreSavedRecon();if(warning)msg(warning,true);loadHistory();
+}
+let historyRequest=0;
 async function loadHistory(){
   const name=$('#client').value.trim();
   if(!db||!name||st.sample){renderHistory();return}
-  const key=slug(name);
+  const key=slug(name),request=++historyRequest,realm=st.realm;
   try{
     const [c,v,s,r,t9]=await withTimeout(Promise.all([db.doc('clients/'+key).get(),db.doc('clients/'+key+'/state/vendors').get(),db.doc('clients/'+key+'/state/statuses').get(),db.collection('clients/'+key+'/reviews').orderBy('at','desc').limit(24).get(),db.doc('clients/'+key+'/state/ten99').get()]));
+    if(request!==historyRequest||$('#client').value.trim()!==name||st.realm!==realm)return;
     if(t9.exists&&t9.data().info)st.t99={...t9.data().info,...st.t99};
     const cd=c.exists?c.data():{};
     st.hist={vendors:(v.exists&&v.data().counts)||{},periods:(v.exists&&v.data().periods)||[],statuses:(s.exists&&s.data().items)||{},overrides:cd.overrides||{}};
@@ -1997,17 +2097,18 @@ async function loadHistory(){
     st.histReviews=r.docs.map(d=>{const x=d.data()||{};return {period:x.period||'',atLabel:x.at?new Date(x.at).toLocaleDateString('en-US'):'',reviewer:x.reviewer||'',kinds:x.kinds||'',total:x.total??'',open:x.open??'',client:x.client??'',fixed:x.fixed??'',ignored:x.ignored??''}});
     for(const [id,o] of Object.entries(st.hist.statuses))if(o&&o.q&&st.qtext[id]==null)st.qtext[id]=o.q;
     recompute();
-  }catch(e){msg(e&&e.message?e.message:'Saved history could not be loaded.',true);renderHistory()}
+  }catch(e){if(request===historyRequest&&$('#client').value.trim()===name&&st.realm===realm){msg(e&&e.message?e.message:'Saved history could not be loaded.',true);renderHistory()}}
 }
 $('#saveBtn').addEventListener('click',async()=>{
-  if(!hasAny())return;
+  if(!hasAny()||Q.busy||st.loadingFiles||st.saving)return;
   const name=$('#client').value.trim();
   if(!db){msg('Saving is not available in this view. Use Copy or Download instead.',true);return}
   if(!name){msg('Enter the client name before saving.',true);$('#client').focus();return}
   if(st.sample){msg('This is sample data. Upload real reports to save a review.',true);return}
   const key=slug(name),by=$('#reviewer').value.trim(),now=Date.now(),day=new Date(now).toLocaleDateString('en-US'),period=$('#pe').value;
-  $('#saveBtn').disabled=true;msg('Saving…');
+  st.saving=true;updateReviewControls();qRender();msg('Saving…');
   try{
+    await saveReconciliation();
     await withTimeout(db.doc('clients/'+key).set({name,overrides:st.overrides,settings:st.settings,updatedAt:now,updatedBy:by}));
     if(st.model){const vref=db.doc('clients/'+key+'/state/vendors');const vs=await withTimeout(vref.get());const vd=vs.exists?vs.data():{counts:{},periods:[]};
       const pk=period.slice(0,7);let counts={...(vd.counts||{})},periods=[...(vd.periods||[])];
@@ -2020,10 +2121,10 @@ $('#saveBtn').addEventListener('click',async()=>{
     const ent=Object.entries(items);if(ent.length>1500){ent.sort((a,b)=>(b[1].t||0)-(a[1].t||0));items=Object.fromEntries(ent.slice(0,1500))}
     await withTimeout(sref.set({items,updatedAt:now}));
     const cnt=s=>st.findings.filter(f=>statusOf(f)===s).length;
-    await withTimeout(db.collection('clients/'+key+'/reviews').add({period,at:now,reviewer:by,files:Object.values(st.files).join(', ').slice(0,400),kinds:Object.keys(KINDS).filter(k=>st.rep[k]).map(k=>({gl:'GL',pl:'P&L',bs:'BS',recon:'Recon',coa:'Accounts'})[k]).join(', '),total:st.findings.length,open:cnt('open'),client:cnt('client'),fixed:cnt('fixed'),ignored:cnt('ignored'),txns:st.model?st.model.txns.length:0}));
+    await withTimeout(db.collection('clients/'+key+'/reviews').add({period,at:now,reviewer:by,files:Object.values(st.files).join(', ').slice(0,400),kinds:Object.keys(KINDS).filter(k=>st.rep[k]).map(k=>({gl:'GL',pl:'P&L',bs:'BS',cf:'Cash flow',ar_aging:'A/R aging',ap_aging:'A/P aging',recon:'Recon',coa:'Accounts'})[k]).join(', '),total:st.findings.length,open:cnt('open'),client:cnt('client'),fixed:cnt('fixed'),ignored:cnt('ignored'),txns:st.model?st.model.txns.length:0}));
     msg(`Review saved for ${name}.`);await loadHistory();refreshClients();
   }catch(e){msg(e&&e.code==='quota_exceeded'?'Storage is full: '+e.message:('Save failed: '+(e&&e.message||'unknown error')),true)}
-  finally{$('#saveBtn').disabled=false}
+  finally{st.saving=false;updateReviewControls();qRender()}
 });
 async function refreshClients(){if(!db)return;try{const s=await withTimeout(db.collection('clients').limit(500).get());$('#clientList').innerHTML=s.docs.map(d=>`<option value="${esc((d.data()||{}).name||'')}"></option>`).join('')}catch(e){}}
 // ---------- hosted mode (own server on Vercel): sign-in, saved history, downloads, QuickBooks ----------
@@ -2070,7 +2171,7 @@ function qRender(){
   else sel.innerHTML=Q.cos.map(c=>`<option value="${esc(c.realmId)}">${esc(c.name)}${c.needsReconnect?' (connect again)':''}</option>`).join('');
   if(cur&&Q.cos.some(c=>c.realmId===cur))sel.value=cur;
   const has=!!sel.value;
-  $('#qPull').disabled=!has||Q.busy;$('#qDisc').disabled=!has||Q.busy;$('#qConnect').disabled=Q.busy;qRangeInputs();
+  $('#qPull').disabled=!has||Q.busy||st.loadingFiles||st.saving;$('#qDisc').disabled=!has||Q.busy||st.saving||st.loadingFiles;$('#qConnect').disabled=Q.busy||st.saving||st.loadingFiles;qRangeInputs();updateReviewControls();
   const selCo=Q.cos.find(c=>c.realmId===sel.value);const live=selCo?selCo.live:Q.env==='production';
   $('#qEnv').textContent=live?'Live company':'Sandbox';
 }
@@ -2105,10 +2206,13 @@ async function qPull(){
   const realm=$('#qCo').value;const co=Q.cos.find(x=>x.realmId===realm);
   if(!co){qMsg('Connect a company first.',true);return}
   if(co.needsReconnect){qMsg(`The connection to ${co.name} has expired. Use Connect a company and pick it again.`,true);return}
-  if(Q.busy)return;
+  if(Q.busy||st.saving||st.loadingFiles)return;
   let ranges;
   try{ranges=qSelectedRanges()}catch(e){qMsg(e.message,true);$('#qbo .opts').open=true;return}
   const {end:pe,finStart,glMonths}=ranges;
+  const sameReview=hasAny()&&$('#pe').value===pe&&(st.realm?String(st.realm)===String(realm):!!st.company&&ckey(st.company)===ckey(co.name));
+  if(!sameReview&&st.reconDirty&&!window.confirm('The current reconciliation has not been saved. Switch client or period and clear the current review?'))return;
+  const keep=sameReview?{recon:st.rep.recon,label:st.files.recon,dirty:st.reconDirty,savedAt:st.reconSavedAt,realm:st.realm,status:st.status,note:st.note,qtext:st.qtext,t99:st.t99,overrides:st.overrides}:null;
   Q.busy=true;qRender();
   const ok=[],errs=[],none=[];
   const q=p=>'/api/qbo/report?'+new URLSearchParams({realm,...p}).toString();
@@ -2116,7 +2220,11 @@ async function qPull(){
     qMsg('Reading company settings…');
     const info=await api(q({kind:'info'}));
     const name=info.name||co.name;
-    resetAll();st.sample=false;$('#client').value=name;$('#pe').value=pe;
+    resetAll();st.sample=false;st.realm=String(realm);st.company=name;$('#client').value=name;$('#pe').value=pe;
+    if(keep){
+      Object.assign(st,{status:keep.status,note:keep.note,qtext:keep.qtext,t99:keep.t99,overrides:keep.overrides});
+      if(keep.recon){st.rep.recon=keep.recon;st.files.recon=keep.label;st.reconDirty=keep.dirty||String(keep.realm||'')!==String(realm);st.reconSavedAt=st.reconDirty?null:keep.savedAt;st.reconBinding=reconContext()}
+    }
     const jobs=[['pl',{start:finStart,end:pe}],['bs',{start:finStart,end:pe}],['cf',{start:finStart,end:pe}],['ar_aging',{asof:pe}],['ap_aging',{asof:pe}],['coa',{}]];
     for(const [k,p] of jobs){
       qMsg(`Pulling ${KINDS[k]}…`);
@@ -2136,9 +2244,10 @@ async function qPull(){
     for(let i=0;i<glMonths.length;i++){qMsg(`Pulling general ledger, month ${i+1} of ${glMonths.length}…`);await glRange(glMonths[i][0],glMonths[i][1],0)}
     if(glN)ok.push(`${KINDS.gl} (${glMonths.length} month${glMonths.length>1?'s':''})`);else none.push(KINDS.gl);
     $('#client').value=name;$('#pe').value=pe;
+    const warning=await restoreSavedRecon();if(warning)errs.push(warning);
     if(hasAny()){recompute();loadHistory();location.hash='findings'}
     qLoad(realm).catch(()=>{});
-    const parts=[ok.length?`Pulled from QuickBooks for ${name}: ${ok.join(', ')}.`:'Nothing could be pulled.',none.length?`No data for the period: ${none.join(', ')}.`:'',errs.length?`Problems: ${errs.join(' · ')}`:'','Upload the Accounting → Reconcile → Summary file to add the reconciliation checks.'].filter(Boolean);
+    const parts=[ok.length?`Pulled from QuickBooks for ${name}: ${ok.join(', ')}.`:'Nothing could be pulled.',none.length?`No data for the period: ${none.join(', ')}.`:'',errs.length?`Problems: ${errs.join(' · ')}`:'',st.rep.recon?'Reconciliation summary kept alongside the pulled reports.':'Upload the Accounting → Reconcile → Summary file to add the reconciliation checks.'].filter(Boolean);
     qMsg(parts.join(' '),errs.length>0||!ok.length);msg('');
   }catch(e){
     if(e.code==='reconnect'){await qLoad().catch(()=>{});qMsg(e.message,true)}

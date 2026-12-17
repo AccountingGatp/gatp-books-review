@@ -164,3 +164,24 @@ test('reconciliation CSV remains usable without the external spreadsheet reader'
   assert.deepEqual(plain(E.csvGrid('sep=;\r\n"Line 1\nLine 2";a;\r\n')),[['Line 1\nLine 2','a','']]);
   assert.throws(()=>E.csvGrid('"invalid'),/unclosed/);
 });
+
+test('reconciliation recognizes title-only, title-first and company-first exports', () => {
+  const head = ['Account','Type','Statement ending date','Reconciled on'];
+  const row = ['Checking','Bank','2026-02-28','2026-03-05'];
+  assert.equal(E.parseRecon([['Reconciliation Summary'],['As of March 31, 2026'],head,row]).company,'');
+  assert.equal(E.parseRecon([['Reconciliation Summary'],[CO],head,row]).company, CO);
+  assert.equal(E.parseRecon([[CO],['Reconciliation Summary'],head,row]).company, CO);
+  assert.equal(E.parseRecon([['History by account'],['March 2026'],head,row]).company, '');
+  assert.equal(E.parseRecon([['Reconcile'],['Company: '+CO],head,row]).company, CO);
+  assert.equal(E.parseRecon([head,row]).company,'');
+});
+test('saved reconciliation round trips dates and checks without losing balance-sheet context', () => {
+  const input=[['Reconciliation Summary'],['Account','Type','Statement ending date','Reconciled on'],['Checking','Bank','2026-02-28','2026-03-05'],['Amex','Credit Card','2026-03-15','']];
+  const a=E.parseRecon(input), saved=plain(E.encodeRecon(a)), b=E.decodeRecon(saved);
+  assert.deepEqual(plain(E.encodeRecon(b)),saved);
+  const bs=E.parseReport(financialGrid(F.bs,'bs',CO).grid,'bs');
+  const ctx={bs,periodEnd:new Date('2026-03-20T00:00:00Z')};
+  assert.deepEqual(plain(E.runRecon(a,{},ctx)),plain(E.runRecon(b,{},ctx)));
+  assert.ok(E.runRecon(b,{},ctx).some(f=>f.check==='rec_behind'&&f.amount!=null));
+  assert.throws(()=>E.decodeRecon({...saved,rows:[{account:'x',stmt:'2026-02-30'}]}),/invalid row/);
+});

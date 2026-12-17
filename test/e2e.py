@@ -65,20 +65,76 @@ with sync_playwright() as p:
     expect(page.locator("#classv")).to_contain_text("Admin")
     print("   financials, aging, class ok")
 
-    # 4. save review, reload, history
+    # 4. title-only reconciliation must not reset previously pulled reports or review notes.
+    page.click("a[data-v=findings]")
+    page.select_option("#fSt", "all")
+    finding = page.locator("#findings select[data-id]").first
+    fid = finding.get_attribute("data-id")
+    finding.select_option("client")
+    note = page.locator(f'#findings input.note[data-id="{fid}"]')
+    note.fill("Keep this review note")
+    page.click("a[data-v=recon]")
+    page.locator("#file").set_input_files({
+        "name": "reconciliation-summary.csv", "mimeType": "text/csv",
+        "buffer": b"Reconciliation Summary\nAs of March 31, 2026\nAccount,Type,Statement ending date,Reconciled on\nChecking,Bank,2026-02-28,2026-03-05\nAmex,Credit Card,2026-03-15,2026-03-18\n",
+    })
+    expect(page.locator("#msg")).to_contain_text("Existing reports kept")
+    expect(page.locator("#recon")).to_contain_text("Behind 31 days")
+    assert page.input_value("#client") == "Lakeside Design LLC"
+    assert page.input_value("#pe") == "2026-03-31"
+    assert page.locator("#kinds li.ok").count() == kinds + 1
+    page.click("a[data-v=financials]")
+    expect(page.locator("#financials")).to_contain_text("Profit and Loss")
+    page.click("a[data-v=aging]")
+    expect(page.locator("#aging")).to_contain_text("Bright Dental:Downtown")
+    page.click("a[data-v=class]")
+    expect(page.locator("#classv")).to_contain_text("Admin")
+    page.click("a[data-v=findings]")
+    expect(page.locator(f'#findings select[data-id="{fid}"]')).to_have_value("client")
+    expect(note).to_have_value("Keep this review note")
+    page.once("dialog", lambda d: d.dismiss())
+    page.locator("#file").set_input_files({
+        "name": "wrong-client.csv", "mimeType": "text/csv",
+        "buffer": b"Reconciliation Summary\nOther Company\nAccount,Type,Statement ending date,Reconciled on\nWrong Account,Bank,2026-01-31,2026-02-01\n",
+    })
+    expect(page.locator("#msg")).to_contain_text("Existing review data was kept")
+    assert page.locator("#kinds li.ok").count() == kinds + 1
+    page.click("#qPull")
+    expect(page.locator("#qMsg")).to_contain_text("Reconciliation summary kept", timeout=30000)
+    page.click("a[data-v=recon]")
+    expect(page.locator("#recon")).to_contain_text("Behind 31 days")
+    assert page.locator("#kinds li.ok").count() == kinds + 1
+    page.click("a[data-v=findings]")
+    expect(note).to_have_value("Keep this review note")
     page.fill("#reviewer", "Rutik")
     page.click("#saveBtn")
     expect(page.locator("#msg")).to_contain_text("Review saved for Lakeside Design LLC", timeout=10000)
+    page.click("a[data-v=recon]")
+    expect(page.locator("#recon")).to_contain_text("Saved for this client and period")
+    realm = page.input_value("#qCo")
+    saved = page.evaluate("""async realm => (await fetch('/api/db',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'get',path:'reconciliations/qbo-'+realm+'/periods/2026-03-31'})})).json()""", realm)
+    assert saved["exists"] and saved["data"]["period"] == "2026-03-31", saved
+    assert saved["data"]["realm"] == realm
+    assert saved["data"]["report"]["rows"][0]["stmt"] == "2026-02-28", saved
     page.reload()
     expect(page.locator("#gate")).to_be_hidden(timeout=8000)
     expect(page.locator("#qCo")).to_contain_text("Lakeside Design LLC")
+    page.fill("#qPe", "2026-03-31")
+    page.locator("#qbo details.opts").evaluate("(el) => el.open = true")
+    page.select_option("#qMonths", "3")
+    page.select_option("#qGl", "3")
     page.click("#qPull")
-    expect(page.locator("#qMsg")).to_contain_text("Pulled from QuickBooks", timeout=30000)
+    expect(page.locator("#qMsg")).to_contain_text("Reconciliation summary kept", timeout=30000)
+    page.click("a[data-v=recon]")
+    expect(page.locator("#recon")).to_contain_text("Behind 31 days")
+    expect(page.locator("#recon")).to_contain_text("Saved for this client and period")
+    assert page.locator("#kinds li.ok").count() == kinds + 1
     page.click("a[data-v=history]")
     expect(page.locator("#history")).to_contain_text("2026-03-31", timeout=8000)
     expect(page.locator("#history")).to_contain_text("Rutik")
+    expect(page.locator("#history")).to_contain_text("Recon")
     page.screenshot(path=f"{OUT}/3-history.png")
-    print("4 save + history ok")
+    print("4 upload isolation, wrong company rejection, repull, save, DB persistence, reload and history ok")
 
     # 5. excel download
     with page.expect_download(timeout=30000) as di:
@@ -91,7 +147,7 @@ with sync_playwright() as p:
     requests = []
     page.on("request", lambda req: requests.append(parse_qs(urlparse(req.url).query)) if "/api/qbo/report?" in req.url else None)
     page.fill("#qPe", "2026-03-20")
-    page.click("summary:has-text('Report ranges')")
+    page.locator("#qbo details.opts").evaluate("(el) => el.open = true")
     page.select_option("#qMonths", "custom")
     page.select_option("#qGl", "custom")
     expect(page.locator("#qFinFrom")).to_be_visible()
@@ -127,10 +183,12 @@ with sync_playwright() as p:
     # The fallback remains a real reconciliation summary upload, not inferred from GL.
     page.locator("#file").set_input_files({
         "name": "reconciliation-summary.csv", "mimeType": "text/csv",
-        "buffer": b"Lakeside Design LLC\nReconciliation Summary\nAccount,Type,Statement ending date,Reconciled on\nChecking,Bank,2026-02-28,2026-03-05\nAmex,Credit Card,2026-03-15,2026-03-18\n",
+        "buffer": b"Reconciliation Summary\nLakeside Design LLC\nAccount,Type,Statement ending date,Reconciled on\nChecking,Bank,2026-02-28,2026-03-05\nAmex,Credit Card,2026-03-15,2026-03-18\n",
     })
     expect(page.locator("#recon")).to_contain_text("Behind 20 days")
     expect(page.locator("#recon")).to_contain_text("Current")
+    assert page.locator("#kinds li.ok").count() == kinds + 1
+    expect(page.locator("#meta")).to_contain_text("02/15/2026 to 03/15/2026")
     page.screenshot(path=f"{OUT}/4-custom-reconciliation.png")
     page.locator("#qbo").screenshot(path=f"{OUT}/4-custom-range.png")
     page.select_option("#qMonths", "3")
