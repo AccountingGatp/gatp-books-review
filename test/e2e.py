@@ -1,5 +1,6 @@
 # End-to-end browser run against scripts/mock-server.js (must be running on :3000).
-import json, sys, urllib.request
+import json, os, sys, urllib.request
+from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
 BASE = "http://localhost:3000"
@@ -7,7 +8,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "test-output"
 errors = []
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    b = p.chromium.launch(**({'executable_path': os.environ['PLAYWRIGHT_CHROMIUM_EXECUTABLE']} if os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') else {}))
     ctx = b.new_context(viewport={"width": 1360, "height": 1000}, accept_downloads=True)
     page = ctx.new_page()
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
@@ -86,12 +87,64 @@ with sync_playwright() as p:
     d.save_as(f"{OUT}/{d.suggested_filename}")
     print("5 download ok:", d.suggested_filename)
 
-    # 6. sign out locks the API
+    # 6. custom ranges: invalid ranges make no calls; valid ones reach every API exactly.
+    requests = []
+    page.on("request", lambda req: requests.append(parse_qs(urlparse(req.url).query)) if "/api/qbo/report?" in req.url else None)
+    page.fill("#qPe", "2026-03-20")
+    page.click("summary:has-text('Report ranges')")
+    page.select_option("#qMonths", "custom")
+    page.select_option("#qGl", "custom")
+    expect(page.locator("#qFinFrom")).to_be_visible()
+    expect(page.locator("#qGlFrom")).to_be_visible()
+    page.fill("#qFinFrom", "2026-03-25")
+    page.fill("#qGlFrom", "2026-02-10")
+    page.click("#qPull")
+    expect(page.locator("#qMsg")).to_contain_text("cannot be after")
+    assert not requests
+    page.fill("#qFinFrom", "2026-03-10")
+    expect(page.locator("#qRangeHint")).to_contain_text("2026-03-10 to 2026-03-20")
+    page.click("#qPull")
+    expect(page.locator("#qMsg")).to_contain_text("Pulled from QuickBooks", timeout=30000)
+    assert "Problems" not in page.locator("#qMsg").inner_text()
+    for kind in ["pl", "bs", "cf"]:
+        r = next(r for r in requests if r.get("kind") == [kind])
+        assert r["start"] == ["2026-03-10"] and r["end"] == ["2026-03-20"], r
+    for kind in ["ar_aging", "ap_aging"]:
+        assert next(r for r in requests if r.get("kind") == [kind])["asof"] == ["2026-03-20"]
+    gl = [(r["start"][0], r["end"][0]) for r in requests if r.get("kind") == ["gl"]]
+    assert gl == [("2026-02-10", "2026-02-28"), ("2026-03-01", "2026-03-20")], gl
+    assert page.input_value("#pe") == "2026-03-20"
+    expect(page.locator("#meta")).to_contain_text("02/15/2026 to 03/15/2026")
+    page.click("a[data-v=financials]")
+    expect(page.locator("#financials")).to_contain_text("Mar 2026 (10–20)")
+    expect(page.locator("#financials")).to_contain_text("Rent Expense")
+    expect(page.locator("#finRule")).to_contain_text("Only one month")
+    with page.expect_download(timeout=30000) as di:
+        page.locator("button[data-fin]").first.click()
+    di.value.save_as(f"{OUT}/{di.value.suggested_filename}")
+    page.click("a[data-v=recon]")
+    expect(page.locator("#recon")).to_contain_text("not available")
+    # The fallback remains a real reconciliation summary upload, not inferred from GL.
+    page.locator("#file").set_input_files({
+        "name": "reconciliation-summary.csv", "mimeType": "text/csv",
+        "buffer": b"Lakeside Design LLC\nReconciliation Summary\nAccount,Type,Statement ending date,Reconciled on\nChecking,Bank,2026-02-28,2026-03-05\nAmex,Credit Card,2026-03-15,2026-03-18\n",
+    })
+    expect(page.locator("#recon")).to_contain_text("Behind 20 days")
+    expect(page.locator("#recon")).to_contain_text("Current")
+    page.screenshot(path=f"{OUT}/4-custom-reconciliation.png")
+    page.locator("#qbo").screenshot(path=f"{OUT}/4-custom-range.png")
+    page.select_option("#qMonths", "3")
+    page.select_option("#qGl", "month")
+    expect(page.locator("#qFinFrom")).to_be_hidden()
+    expect(page.locator("#qGlFrom")).to_be_hidden()
+    print("6 custom range, validation, exact API requests, one-month financials and download ok")
+
+    # 7. sign out locks the API
     page.click("#qLogout")
     expect(page.locator("#gate")).to_be_visible()
     r = page.evaluate("fetch('/api/qbo/companies').then(r=>r.status)")
     assert r == 401, r
-    print("6 sign-out ok")
+    print("7 sign-out ok")
 
     stats = json.loads(urllib.request.urlopen(BASE + "/__stats").read())
     print("mock intuit stats:", stats)

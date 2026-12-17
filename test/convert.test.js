@@ -100,3 +100,67 @@ test('Empty GL month is reported as empty, not as an error', () => {
   const r = { Header: { StartPeriod: '2026-04-01', EndPeriod: '2026-04-30', Option: [{ Name: 'NoReportData', Value: 'true' }] }, Columns: F.gl('2026-01').Columns, Rows: {} };
   assert.equal(glGrid(r, CO).empty, true);
 });
+
+test('custom ranges share the inclusive To date but have independent starts', () => {
+  const r = E.reportRanges('2026-03-20', 'custom', 'custom', '2026-02-10', '2026-01-15');
+  assert.equal(r.finStart, '2026-02-10');
+  assert.equal(r.glStart, '2026-01-15');
+  assert.deepEqual(plain(r.glMonths), [['2026-01-15', '2026-01-31'], ['2026-02-01', '2026-02-28'], ['2026-03-01', '2026-03-20']]);
+});
+test('custom ledger range handles leap years, cross-year ranges, and a single day', () => {
+  const r = E.reportRanges('2024-03-01', '3', 'custom', '', '2023-12-30');
+  assert.deepEqual(plain(r.glMonths), [['2023-12-30', '2023-12-31'], ['2024-01-01', '2024-01-31'], ['2024-02-01', '2024-02-29'], ['2024-03-01', '2024-03-01']]);
+  assert.deepEqual(plain(E.reportRanges('2024-02-29','custom','custom','2024-02-29','2024-02-29').glMonths), [['2024-02-29','2024-02-29']]);
+});
+test('preset ranges retain current behavior and ignore hidden custom dates', () => {
+  const r = E.reportRanges('2026-03-20', '12', 'ytd', '2027-01-01', 'invalid');
+  assert.equal(r.finStart, '2025-04-01');
+  assert.deepEqual(plain(r.glMonths), [['2026-01-01','2026-01-31'],['2026-02-01','2026-02-28'],['2026-03-01','2026-03-20']]);
+  assert.equal(E.reportRanges('2026-03-31','24','month').finStart,'2024-04-01');
+});
+test('invalid or reversed custom dates are rejected before making requests', () => {
+  assert.throws(()=>E.reportRanges('2026-02-30','3','month'),/valid period end/);
+  assert.throws(()=>E.reportRanges('2026-03-31','custom','month',''),/Financial reports From date/);
+  assert.throws(()=>E.reportRanges('2026-03-31','custom','month','2026-04-01'),/cannot be after/);
+  assert.throws(()=>E.reportRanges('2026-03-31','3','custom','','2026-02-29'),/General ledger From date/);
+});
+test('partial financial periods retain real boundary days and do not flag P&L changes as comparable', () => {
+  const r=structuredClone(F.pl);
+  const parsed=E.parseReport(financialGrid(r,'pl',CO,{start:'2026-01-20',end:'2026-03-10'}).grid,'pl');
+  assert.deepEqual(plain(parsed.cols.map(c=>[c.startDate,c.endDate,c.partial])), [
+    ['2026-01-20','2026-01-31',true],
+    ['2026-02-01','2026-02-28',false],
+    ['2026-03-01','2026-03-10',true],
+  ]);
+  assert.match(parsed.cols[0].label,/20–31/);
+  assert.match(parsed.cols[2].label,/1–10/);
+  assert.equal(E.chg([0,100,10000],2,E.DEF,'pl',parsed.cols).hit1,false);
+  assert.ok(!E.runFinancials({pl:parsed},{}).some(f=>f.check.startsWith('flux_')));
+});
+test('single-month API response with Total only is accepted, even for a single day', () => {
+  const r={Header:{StartPeriod:'2026-03-10',EndPeriod:'2026-03-10',ReportBasis:'Accrual'},Columns:{Column:[{ColType:'Account'},{ColTitle:'Total',ColType:'Money'}]},Rows:{Row:[{ColData:[{value:'Income'},{value:'100.50'}]}]}};
+  const p=E.parseReport(financialGrid(r,'pl',CO).grid,'pl');
+  assert.equal(p.cols.length,1);
+  assert.equal(p.cols[0].key,'2026-03');
+  assert.equal(p.cols[0].endDate,'2026-03-10');
+  assert.equal(p.rows[0].vals[0],100.5);
+  assert.equal(E.runFinancials({pl:p},{}).length,0);
+});
+test('net income YTD tie requires a complete fiscal-year start', () => {
+  const P=E.parseReport(financialGrid(F.pl,'pl',CO,{start:'2026-01-15',end:'2026-03-31'}).grid,'pl');
+  const B=E.parseReport(financialGrid(F.bs,'bs',CO,{start:'2026-01-15',end:'2026-03-31'}).grid,'bs');
+  B.rows.find(r=>r.name==='Net Income').vals[2]+=1000;
+  assert.ok(!E.runFinancials({pl:P,bs:B},{}).some(f=>f.check==='bs_ni'));
+  const P2=E.parseReport(financialGrid(F.pl,'pl',CO).grid,'pl');
+  assert.ok(E.runFinancials({pl:P2,bs:B},{}).some(f=>f.check==='bs_ni'));
+});
+
+test('reconciliation CSV remains usable without the external spreadsheet reader', () => {
+  const grid=E.csvGrid('\uFEFFLakeside Design LLC\r\nReconciliation Summary\r\nAccount,Type,Statement ending date,Reconciled on\r\n"Checking, Inc.",Bank,2026-02-28,2026-03-05\r\n"Amex ""Business""",Credit Card,2026-03-15,2026-03-18');
+  assert.equal(E.detectKind(grid),'recon');
+  const r=E.parseRecon(grid);
+  assert.deepEqual(plain(r.rows.map(x=>x.account)),['Checking, Inc.','Amex "Business"']);
+  assert.deepEqual(plain(E.reconStatus(r,{}, {periodEnd:new Date('2026-03-20T00:00:00Z')}).map(x=>[x.late,x.ok])),[[20,false],[5,true]]);
+  assert.deepEqual(plain(E.csvGrid('sep=;\r\n"Line 1\nLine 2";a;\r\n')),[['Line 1\nLine 2','a','']]);
+  assert.throws(()=>E.csvGrid('"invalid'),/unclosed/);
+});

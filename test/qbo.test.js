@@ -57,3 +57,12 @@ test('a company refused on both servers gets a clear message', async () => {
   await pg.query("UPDATE qbo_connections SET data = data || '{\"apiBase\":\"https://quickbooks.api.intuit.com\"}'::jsonb");
   await assert.rejects(Q.qboGet(req, REALM, 'preferences'), e => e.status === 403 && /admin of that company/.test(e.message));
 });
+
+test('API rejects invalid or reversed calendar dates and accepts inclusive single-day requests', async () => {
+  const { dates } = await import('../api/qbo/report.js');
+  for (const q of [{start:'2026-02-30',end:'2026-03-01'}, {start:'2026-04-01',end:'2026-03-31'}, {start:'',end:'2026-03-31'}, {start:['2026-01-01'],end:'2026-03-31'}]) {
+    assert.throws(()=>dates(q,'start','end'),e=>e.status===400&&e.code==='bad_date');
+  }
+  assert.doesNotThrow(()=>dates({start:'2024-02-29',end:'2024-02-29'},'start','end'));
+  assert.throws(()=>dates({asof:'2026-02-29'},'asof'),e=>e.code==='bad_date');
+});

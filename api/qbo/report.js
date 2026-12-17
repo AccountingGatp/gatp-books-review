@@ -14,8 +14,17 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const REPORT = { pl: 'ProfitAndLoss', bs: 'BalanceSheet', cf: 'CashFlow', ar_aging: 'AgedReceivables', ap_aging: 'AgedPayables' };
 const LABEL = { pl: 'Profit and Loss', bs: 'Balance Sheet', cf: 'Cash Flow', ar_aging: 'A/R Aging', ap_aging: 'A/P Aging', coa: 'Account list', gl: 'General ledger' };
 
-function dates(q, ...names) {
-  for (const n of names) if (!ISO.test(String(q[n] || ''))) throw new HttpError(400, `Parameter ${n} must be a date like 2026-12-31.`, 'bad_date');
+export function dates(q, ...names) {
+  for (const n of names) {
+    const v = q[n];
+    const t = typeof v === 'string' && ISO.test(v) ? new Date(v + 'T00:00:00Z') : null;
+    if (!t || !Number.isFinite(t.getTime()) || t.toISOString().slice(0, 10) !== v || v < '1901-01-01' || v > '2199-12-31') {
+      throw new HttpError(400, `Parameter ${n} must be a valid date like 2026-12-31.`, 'bad_date');
+    }
+  }
+  if (names.includes('start') && names.includes('end') && q.start > q.end) {
+    throw new HttpError(400, 'From date cannot be after the To date.', 'bad_date');
+  }
 }
 
 export default async function handler(req, res) {
@@ -49,7 +58,7 @@ export default async function handler(req, res) {
       const params = { start_date: q.start, end_date: q.end, summarize_column_by: 'Month' };
       if (kind !== 'cf') params.accounting_method = 'Accrual';
       const r = await qboGet(req, realm, `reports/${REPORT[kind]}`, params);
-      const { grid, empty } = financialGrid(r, kind, name);
+      const { grid, empty } = financialGrid(r, kind, name, { start: q.start, end: q.end });
       return send(res, 200, { kind, grid, empty, label: `QuickBooks: ${LABEL[kind]}, ${q.start} to ${q.end}` });
     }
 

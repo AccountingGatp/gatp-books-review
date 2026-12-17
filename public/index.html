@@ -409,17 +409,20 @@ h3.sec{border-top:1px solid var(--line);padding-top:14px}
         <button type="button" class="sm" id="qConnect"><span aria-hidden="true">+</span> Connect a company</button>
         <button type="button" class="link" id="qDisc" disabled>Disconnect</button>
       </div>
-      <label class="fld">Period end<input id="qPe" type="date"></label>
+      <label class="fld">Period end / To date<input id="qPe" type="date" min="1901-01-01" max="2199-12-31" required></label>
       <details class="opts">
         <summary>Report ranges</summary>
         <div class="opts-b">
-          <label class="fld">P&amp;L, Balance Sheet, Cash Flow<select id="qMonths"><option value="3">3 months, by month</option><option value="6">6 months, by month</option><option value="12" selected>12 months, by month</option><option value="24">24 months, by month</option></select></label>
-          <label class="fld">General ledger<select id="qGl"><option value="month">Period month only</option><option value="3">Last 3 months</option><option value="ytd" selected>Calendar year to date</option><option value="12">Last 12 months</option></select></label>
+          <label class="fld">P&amp;L, Balance Sheet, Cash Flow<select id="qMonths"><option value="3">3 months, by month</option><option value="6">6 months, by month</option><option value="12" selected>12 months, by month</option><option value="24">24 months, by month</option><option value="custom">Custom date range</option></select></label>
+          <label class="fld" id="qFinCustom" hidden>Financial reports – From date<input id="qFinFrom" type="date" min="1901-01-01" disabled></label>
+          <label class="fld">General ledger<select id="qGl"><option value="month">Period month only</option><option value="3">Last 3 months</option><option value="ytd" selected>Calendar year to date</option><option value="12">Last 12 months</option><option value="custom">Custom date range</option></select></label>
+          <label class="fld" id="qGlCustom" hidden>General ledger – From date<input id="qGlFrom" type="date" min="1901-01-01" disabled></label>
+          <p class="note-s" id="qRangeHint">Both ranges end on the period end date above. Aging uses that same date.</p>
         </div>
       </details>
       <button type="button" class="pri big" id="qPull" disabled>Pull reports</button>
       <div class="msg" id="qMsg" role="status" aria-live="polite"></div>
-      <p class="note-s">QuickBooks doesn't share the reconciliation summary through its API. Upload that one report under Upload files.</p>
+      <p class="note-s">QuickBooks does not provide Banking Activity or Reconcile Summary through its public API. In QuickBooks, open Accounting → Reconcile → Summary and upload the account-level summary as CSV or Excel below.</p>
     </section>
 
     <section class="card src" aria-labelledby="upTitle">
@@ -900,9 +903,9 @@ function computeMetrics(R){
   const ocf=at(F,/^net cash (provided|used).*operating/i),ncc=at(F,/^net cash (increase|decrease|change)|^net (increase|decrease|change) in cash/i);
   const div=(a,b)=>a.map((x,i)=>x==null||b[i]==null||Math.abs(b[i])<0.5?null:x/b[i]);
   const spend=keys.map((_,i)=>inc[i]==null?null:(cogs[i]||0)+(exp[i]||0));
-  const growth=inc.map((x,i)=>i===0||x==null||inc[i-1]==null||Math.abs(inc[i-1])<0.5?null:(x-inc[i-1])/Math.abs(inc[i-1]));
-  const dso=ar.map((x,i)=>x==null||inc[i]==null||inc[i]<=0.5?null:x/inc[i]*30.4),dpo=ap.map((x,i)=>x==null||!spend[i]||spend[i]<=0.5?null:x/spend[i]*30.4);
-  const runway=cash.map((x,i)=>{if(x==null)return null;const w=spend.slice(Math.max(0,i-2),i+1).filter(v=>v!=null);if(!w.length)return null;const a=w.reduce((s,v)=>s+v,0)/w.length;return a>0.5?x/a:null});
+  const growth=inc.map((x,i)=>i===0||C[i].partial||C[i-1].partial||x==null||inc[i-1]==null||Math.abs(inc[i-1])<0.5?null:(x-inc[i-1])/Math.abs(inc[i-1]));
+  const dso=ar.map((x,i)=>C[i].partial||x==null||inc[i]==null||inc[i]<=0.5?null:x/inc[i]*30.4),dpo=ap.map((x,i)=>C[i].partial||x==null||!spend[i]||spend[i]<=0.5?null:x/spend[i]*30.4);
+  const runway=cash.map((x,i)=>{if(x==null||C.slice(Math.max(0,i-2),i+1).some(c=>c.partial))return null;const w=spend.slice(Math.max(0,i-2),i+1).filter(v=>v!=null);if(!w.length)return null;const a=w.reduce((s,v)=>s+v,0)/w.length;return a>0.5?x/a:null});
   const wc=tca.map((x,i)=>x==null||tcl[i]==null?null:x-tcl[i]);
   const rows=[
     {key:'rev',label:'Revenue',fmt:'$',good:'up',vals:inc,grp:'Profitability'},
@@ -913,7 +916,7 @@ function computeMetrics(R){
     {key:'opexr',label:'Operating expenses as % of revenue',fmt:'%',good:'down',vals:div(exp,inc),grp:'Profitability'},
     {key:'ni',label:'Net income',fmt:'$',good:'up',vals:ni,grp:'Profitability'},
     {key:'nm',label:'Net margin',fmt:'%',good:'up',vals:div(ni,inc),grp:'Profitability'},
-    {key:'cash',label:'Cash at month end',fmt:'$',good:'up',vals:cash,grp:'Cash'},
+    {key:'cash',label:'Cash at period end',fmt:'$',good:'up',vals:cash,grp:'Cash'},
     {key:'ocf',label:'Operating cash flow',fmt:'$',good:'up',vals:ocf,grp:'Cash'},
     {key:'ncc',label:'Net change in cash',fmt:'$',good:'up',vals:ncc,grp:'Cash'},
     {key:'runway',label:'Months of spending covered by cash',fmt:'mo',good:'up',vals:runway,grp:'Cash',note:'Cash divided by the average of the last 3 months of cost of sales plus operating expenses'},
@@ -938,6 +941,28 @@ function payAccounts(M){
 }
 function vendorCounts(M){const o={};const UNC=/uncategori[sz]ed|ask my accountant|suspense/i;for(const t of M.txns){if(!(t.grp==='income'||t.grp==='expense')||!t.name||UNC.test(t.account))continue;const n=nname(t.name);if(!n)continue;(o[n]=o[n]||{});o[n][t.account]=(o[n][t.account]||0)+1}return o}
 // ---------- financial reports (P&L / Balance Sheet by month) and reconciliation summary ----------
+// CSV fallback for reconciliation (and other text reports) when the optional
+// external spreadsheet reader cannot load. Excel files still use the reader.
+function csvGrid(text,delimiter=','){
+  text=String(text||'').replace(/^\uFEFF/,'');
+  const sep=text.match(/^sep=([,;\t])\r?\n/i);
+  if(sep){delimiter=sep[1];text=text.slice(sep[0].length)}
+  const rows=[];let row=[],field='',quoted=false,closed=false;
+  const cell=()=>{row.push(field);field='';closed=false};
+  const line=()=>{cell();rows.push(row);row=[]};
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(quoted){if(ch==='"'&&text[i+1]==='"'){field+='"';i++}else if(ch==='"'){quoted=false;closed=true}else field+=ch;continue}
+    if(ch===delimiter){cell();continue}
+    if(ch==='\r'||ch==='\n'){if(ch==='\r'&&text[i+1]==='\n')i++;line();continue}
+    if(ch==='"'&&!field&&!closed){quoted=true;continue}
+    if(closed){if(ch===' '||ch==='\t')continue;throw new Error('Invalid quoted CSV field.')}
+    field+=ch;
+  }
+  if(quoted)throw new Error('CSV contains an unclosed quoted field.');
+  if(field||row.length||closed)line();
+  return rows;
+}
 function detectKind(grid){
   grid=(grid||[]).map(r=>Array.isArray(r)?r:[]);
   if(grid.slice(0,15).some(r=>r.some(c=>/statement ending date/i.test(txt(c)))))return 'recon';
@@ -960,13 +985,32 @@ function colMonth(v){
   if(m){const mo=MON[m[1].toLowerCase()];if(mo!=null){const key=`${m[2]}-${String(mo+1).padStart(2,'0')}`;return {key,label:mlabel(key).slice(0,3)+' '+m[2]}}}
   return null;
 }
+function validISO(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!!parseDate(v)}
+function reportRanges(pe,finOpt,glOpt,finFrom,glFrom){
+  if(!validISO(pe))throw new Error('Choose a valid period end / To date.');
+  const [y,m]=pe.split('-').map(Number),iso=d=>d.toISOString().slice(0,10),first=(yy,mm)=>iso(new Date(Date.UTC(yy,mm-1,1)));
+  const validate=(v,name)=>{if(!validISO(v))throw new Error('Choose a valid '+name+' From date.');if(v>pe)throw new Error(name+' From date cannot be after the To date.');return v};
+  const finStart=validate(finOpt==='custom'?finFrom:first(y,m-(Number(finOpt)||12)+1),'Financial reports');
+  const glStart=validate(glOpt==='custom'?glFrom:glOpt==='month'?first(y,m):glOpt==='3'?first(y,m-2):glOpt==='12'?first(y,m-11):first(y,1),'General ledger');
+  const glMonths=[];
+  let a=glStart;
+  while(a<=pe){const [yy,mm]=a.split('-').map(Number);const end=iso(new Date(Date.UTC(yy,mm,0)));glMonths.push([a,end>pe?pe:end]);a=first(yy,mm+1)}
+  return {finStart,glStart,glMonths,end:pe};
+}
 function monthEnd(key){const [y,m]=key.split('-').map(Number);return new Date(Date.UTC(y,m,0))}
 function parseReport(grid,kind){
   grid=(grid||[]).map(r=>Array.isArray(r)?r:[]);
   let hr=-1,cols=[];
-  for(let r=0;r<Math.min(grid.length,25);r++){const c=[];grid[r].forEach((v,i)=>{if(i===0)return;const m=colMonth(v);if(m)c.push({i,...m})});if(c.length>=2){hr=r;cols=c;break}}
+  for(let r=0;r<Math.min(grid.length,25);r++){const c=[];grid[r].forEach((v,i)=>{if(i===0)return;const m=colMonth(v);if(m)c.push({i,...m})});if(c.length>=2||(c.length===1&&/^(|account(s| name)?|distribution account|name)$/i.test(txt(grid[r][0])))){hr=r;cols=c;break}}
   if(hr<0)throw new Error(`The ${kind==='pl'?'Profit and Loss':'Balance Sheet'} needs one column per month. In QuickBooks, run it with "Display columns by: Months" and export again.`);
   const meta=grid.slice(0,hr).map(r=>r.map(txt).find(Boolean)||'').filter(Boolean);
+  const range=meta.map(v=>v.match(/^Report range: (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/)).find(Boolean);
+  if(range){for(const c of cols){
+    const start=c.key+'-01',end=monthEnd(c.key).toISOString().slice(0,10);
+    c.startDate=start<range[1]?range[1]:start;c.endDate=end>range[2]?range[2]:end;
+    c.partial=c.startDate!==start||c.endDate!==end;
+    if(c.partial)c.label+=' ('+Number(c.startDate.slice(-2))+'–'+Number(c.endDate.slice(-2))+')';
+  }}
   let basis='';for(const r of grid){const t=r.map(txt).join(' ');const m=t.match(/\b(accrual|cash)\s+basis\b/i);if(m){basis=m[1].toLowerCase();break}}
   const rows=[],stack=[],lines=[];
   for(let r=hr+1;r<grid.length;r++){
@@ -979,7 +1023,7 @@ function parseReport(grid,kind){
     const o={name:label,vals:vals.map(v=>v||0),total:computed,computed,path:[...stack]};rows.push(o);lines.push({kind:computed?'computed':'acct',row:o,depth:stack.length});
   }
   if(!rows.length)throw new Error('No account rows were found in the report.');
-  return {kind,company:meta[0]||'',meta,basis,cols,rows,lines};
+  return {kind,company:meta[0]||'',meta,basis,cols,rows,lines,...(range?{startDate:range[1],endDate:range[2]}:{})};
 }
 function parseRecon(grid){
   grid=(grid||[]).map(r=>Array.isArray(r)?r:[]);
@@ -1048,7 +1092,7 @@ function runAging(AR,AP,S={},ctx={}){
   return finalize(F);
 }
 function runCashflow(CF,R={},S={}){
-  S={...DEF,...S};const F=[];const add=mkAdder(F);if(!CF||CF.cols.length<1)return F;const C=CF.cols,L=C.length-1,lab=C[L].label,pe=monthEnd(C[L].key);
+  S={...DEF,...S};const F=[];const add=mkAdder(F);if(!CF||CF.cols.length<1)return F;const C=CF.cols,L=C.length-1,lab=C[L].label,pe=C[L].endDate?parseDate(C[L].endDate):monthEnd(C[L].key);
   const pick=re=>CF.rows.find(r=>re.test(r.name));const inc=pick(/^net cash (increase|decrease|change)|^net (increase|decrease|change) in cash/i),ni=pick(/^net income$/i),ocf=pick(/^net cash (provided|used).*operating/i);
   if(inc&&R.bs){const B=R.bs;const bankI=B.rows.filter(r=>!r.total&&bsSection(r)==='bank');const bad=[];
     C.forEach((c,j)=>{const i=B.cols.findIndex(x=>x.key===c.key);if(i<1)return;const chg=bankI.reduce((s,r)=>s+r.vals[i]-r.vals[i-1],0);if(Math.abs(chg-inc.vals[j])>1)bad.push(`${c.label}: cash flow ${fmtA(inc.vals[j])}, bank accounts moved ${fmtA(chg)}`)});
@@ -1079,36 +1123,36 @@ function bsGroup(r){return r.path.some(p=>/^assets$/i.test(p))?'asset':r.path.so
 function bsSection(r){for(let i=r.path.length-1;i>=0;i--){const p=r.path[i].toLowerCase();if(/^bank accounts?$/.test(p))return 'bank';if(/^accounts receivable/.test(p))return 'ar';if(/^other current assets?$/.test(p))return 'oca';if(/^fixed assets?$/.test(p))return 'fa';if(/^other assets?$/.test(p))return 'oa';if(/^accounts payable/.test(p))return 'ap';if(/^credit cards?$/.test(p))return 'cc';if(/^other current liabilit/.test(p))return 'ocl';if(/^long[- ]term liabilit/.test(p))return 'ltl';if(/^equity$/.test(p))return 'equity'}return null}
 function passRule(d,base,amt,pct,rule){const a=Math.abs(d);if(a<0.005)return false;const p=Math.abs(base)>0.5?a/Math.abs(base)*100:Infinity;const A=a>=amt,P=p>=pct;return rule==='or'?(A||P):rule==='amt'?A:rule==='pct'?(P&&a>=1):(A&&P)}
 function sliceRep(R,idx){if(!R||idx==null||idx>=R.cols.length-1)return R;const cut=r=>({...r,vals:r.vals.slice(0,idx+1)});const m=new Map();const rows=R.rows.map(r=>{const c=cut(r);m.set(r,c);return c});return {...R,cols:R.cols.slice(0,idx+1),rows,lines:(R.lines||[]).map(l=>l.row?{...l,row:m.get(l.row)}:l)}}
-function chg(v,L,S,kind){
+function chg(v,L,S,kind,cols=[]){
   // changes of the month at index L against the two months before it, judged by the highlight rule
   const amt=kind==='bs'?S.bsAmt:S.fluxAmt,pct=kind==='bs'?S.bsPct:S.fluxPct;const cur=v[L],m1=L>=1?v[L-1]:null,m2=L>=2?v[L-2]:null;
   const d1=m1==null?null:cur-m1,d2=m2==null?null:cur-m2;const p=(d,b)=>d==null?null:Math.abs(b)>0.5?d/Math.abs(b):null;
-  return {cur,m1,m2,d1,d2,p1:p(d1,m1),p2:p(d2,m2),hit1:d1!=null&&passRule(d1,m1,amt,pct,S.fluxRule),hit2:d2!=null&&passRule(d2,m2,amt,pct,S.fluxRule)};
+  return {cur,m1,m2,d1,d2,p1:p(d1,m1),p2:p(d2,m2),hit1:d1!=null&&(kind==='bs'||(!cols[L]?.partial&&!cols[L-1]?.partial))&&passRule(d1,m1,amt,pct,S.fluxRule),hit2:d2!=null&&(kind==='bs'||(!cols[L]?.partial&&!cols[L-2]?.partial))&&passRule(d2,m2,amt,pct,S.fluxRule)};
 }
 function plFlags(P,S){
   // per-row analysis used by both findings and the Financials table
   S={...DEF,...S};const n=P.cols.length,L=n-1,out=new Map();
-  for(const r of P.rows){if(r.total)continue;const v=r.vals,cur=v[L],prev=v[L-1];const prior=v.slice(Math.max(0,L-6),L);const avg=prior.reduce((s,x)=>s+x,0)/prior.length;
-    const c=chg(v,L,S,'pl');const dA=cur-avg,pA=Math.abs(avg)>0.5?dA/Math.abs(avg):null;
-    let flag=null;const allZero=v.slice(0,L).every(x=>Math.abs(x)<0.005);const last4=v.slice(Math.max(0,L-4),L);const nz=last4.filter(x=>Math.abs(x)>0.005).length;
-    if(allZero&&Math.abs(cur)>=250)flag='flux_new';else if(Math.abs(cur)<0.005&&last4.length>=3&&nz>=3&&Math.abs(avg)>=250)flag='flux_missing';else if(c.hit1)flag='flux_pl';
+  for(const r of P.rows){if(r.total)continue;const v=r.vals,cur=v[L],prev=v[L-1];const prior=v.slice(Math.max(0,L-6),L).filter((_,i)=>!P.cols[Math.max(0,L-6)+i].partial);const avg=prior.length?prior.reduce((s,x)=>s+x,0)/prior.length:0;
+    const c=chg(v,L,S,'pl',P.cols);const dA=cur-avg,pA=Math.abs(avg)>0.5?dA/Math.abs(avg):null;
+    let flag=null;const allZero=v.slice(0,L).every(x=>Math.abs(x)<0.005);const last4=v.slice(Math.max(0,L-4),L).filter((_,i)=>!P.cols[Math.max(0,L-4)+i].partial);const nz=last4.filter(x=>Math.abs(x)>0.005).length;
+    if(prior.length&&allZero&&Math.abs(cur)>=250)flag='flux_new';else if(Math.abs(cur)<0.005&&last4.length>=3&&nz>=3&&Math.abs(avg)>=250)flag='flux_missing';else if(c.hit1)flag='flux_pl';
     out.set(r,{...c,prev,avg,dP:c.d1,pP:c.p1,dA,pA,flag,nprior:prior.length});}
   return out;
 }
 function runFinancials(R,S={}){
   S={...DEF,...S};const F=[];const add=mkAdder(F);
   const P=R.pl,B=R.bs;
-  if(P&&P.cols.length>=2){const L=P.cols.length-1,lab=P.cols[L].label,plab=P.cols[L-1].label,pe=monthEnd(P.cols[L].key),key=P.cols[L].key;
+  if(P&&P.cols.length>=2&&!P.cols[P.cols.length-1].partial&&!P.cols[P.cols.length-2].partial){const L=P.cols.length-1,lab=P.cols[L].label,plab=P.cols[L-1].label,pe=P.cols[L].endDate?parseDate(P.cols[L].endDate):monthEnd(P.cols[L].key),key=P.cols[L].key;
     for(const [r,x] of plFlags(P,S)){if(!x.flag)continue;
-      if(x.flag==='flux_new')add({check:'flux_new',sev:Math.abs(x.cur)>=S.fluxAmt?'med':'low',date:pe,name:'',account:r.name,amount:x.cur,detail:`First activity this year: ${fmtA(x.cur)} in ${lab}.`,q:`We see ${fmtA(x.cur)} in ${r.name} for ${lab}, with nothing earlier in the year. What is this for?`,key});
+      if(x.flag==='flux_new')add({check:'flux_new',sev:Math.abs(x.cur)>=S.fluxAmt?'med':'low',date:pe,name:'',account:r.name,amount:x.cur,detail:`First activity in the loaded report range: ${fmtA(x.cur)} in ${lab}.`,q:`We see ${fmtA(x.cur)} in ${r.name} for ${lab}, with nothing earlier in the loaded range. What is this for?`,key});
       else if(x.flag==='flux_missing')add({check:'flux_missing',sev:'med',date:pe,name:'',account:r.name,amount:0,detail:`Nothing in ${lab}; averaged ${fmtA(x.avg)} a month over the prior ${x.nprior} months.`,q:`${r.name} usually runs about ${fmtA(x.avg)} a month but shows nothing for ${lab}. Is there a bill or charge for ${lab} we have not received?`,key});
       else{const m2lab=L>=2?P.cols[L-2].label:'';const sev=x.hit2&&Math.abs(x.d1)>=4*S.fluxAmt?'high':'med';add({check:'flux_pl',sev,date:pe,name:'',account:r.name,amount:x.cur,detail:`${lab} ${fmtA(x.cur)} vs ${plab} ${fmtA(x.m1)} (${pctS(x.p1)})${x.m2!=null?` and ${m2lab} ${fmtA(x.m2)} (${pctS(x.p2)})`:''}.`,q:`${r.name} was ${fmtA(x.cur)} in ${lab}, compared with ${fmtA(x.m1)} in ${plab}${x.m2!=null?` and ${fmtA(x.m2)} in ${m2lab}`:''}. What drove the change?`,key})}}
     const ti=P.rows.find(r=>/^total (income|revenue)$/i.test(r.name)),gp=P.rows.find(r=>/^gross profit$/i.test(r.name));
-    if(ti&&gp){const gm=P.cols.map((c,i)=>Math.abs(ti.vals[i])>0.5?gp.vals[i]/ti.vals[i]*100:null);const pr=gm.slice(Math.max(0,L-6),L).filter(v=>v!=null);if(gm[L]!=null&&pr.length){const a=pr.reduce((s,v)=>s+v,0)/pr.length;if(Math.abs(gm[L]-a)>=S.marginPts)add({check:'flux_margin',sev:'med',date:pe,name:'',account:'Gross margin',amount:gp.vals[L],detail:`Gross margin ${gm[L].toFixed(1)}% in ${lab} vs ${a.toFixed(1)}% average for the prior ${pr.length} months.`,q:`Gross margin was ${gm[L].toFixed(1)}% in ${lab} against about ${a.toFixed(1)}% in earlier months. Were there pricing, payer-mix or cost changes we should know about?`,key})}}
+    if(ti&&gp){const gm=P.cols.map((c,i)=>Math.abs(ti.vals[i])>0.5?gp.vals[i]/ti.vals[i]*100:null);const pr=gm.slice(Math.max(0,L-6),L).filter((v,i)=>v!=null&&!P.cols[Math.max(0,L-6)+i].partial);if(gm[L]!=null&&pr.length){const a=pr.reduce((s,v)=>s+v,0)/pr.length;if(Math.abs(gm[L]-a)>=S.marginPts)add({check:'flux_margin',sev:'med',date:pe,name:'',account:'Gross margin',amount:gp.vals[L],detail:`Gross margin ${gm[L].toFixed(1)}% in ${lab} vs ${a.toFixed(1)}% average for the prior ${pr.length} months.`,q:`Gross margin was ${gm[L].toFixed(1)}% in ${lab} against about ${a.toFixed(1)}% in earlier months. Were there pricing, payer-mix or cost changes we should know about?`,key})}}
   }
-  if(B&&B.cols.length>=2){const n=B.cols.length,L=n-1,lab=B.cols[L].label,pe=monthEnd(B.cols[L].key),key=B.cols[L].key;
+  if(B&&B.cols.length>=2){const n=B.cols.length,L=n-1,lab=B.cols[L].label,pe=B.cols[L].endDate?parseDate(B.cols[L].endDate):monthEnd(B.cols[L].key),key=B.cols[L].key;
     const ta=B.rows.find(r=>/^total assets$/i.test(r.name)),tle=B.rows.find(r=>/^total liabilities (and|&) (equity|capital)$/i.test(r.name));
-    if(ta&&tle)B.cols.forEach((c,i)=>{const d=ta.vals[i]-tle.vals[i];if(Math.abs(d)>1)add({check:'bs_tie',sev:'high',date:monthEnd(c.key),name:'',account:'Balance sheet',amount:d,detail:`Total assets differ from liabilities + equity by ${fmtA(d)} at ${c.label}.`,key:c.key})});
+    if(ta&&tle)B.cols.forEach((c,i)=>{const d=ta.vals[i]-tle.vals[i];if(Math.abs(d)>1)add({check:'bs_tie',sev:'high',date:c.endDate?parseDate(c.endDate):monthEnd(c.key),name:'',account:'Balance sheet',amount:d,detail:`Total assets differ from liabilities + equity by ${fmtA(d)} at ${c.label}.`,key:c.key})});
     for(const r of B.rows){if(r.total)continue;const grp=bsGroup(r),sec=bsSection(r),v=r.vals,cur=v[L],prv=v[L-1];
       const ic=/due to|due from|loan to|loan from|to\s*\/\s*from|intercompany/i.test(r.name),contra=/accumulated|allowance|draw|distribution/i.test(r.name);
       const clearing=/clearing|undeposited|unposted|suspense|opening balance equity|uncategori|ask my accountant|uncleared/i.test(r.name+' '+r.path.join(' '));
@@ -1122,7 +1166,7 @@ function runFinancials(R,S={}){
     }
     if(P){
       const bni=B.rows.find(r=>/^net income$/i.test(r.name)),pni=P.rows.find(r=>/^net income$/i.test(r.name));
-      if(bni&&pni){let cum=0;const bad=[];P.cols.forEach((c,j)=>{cum+=pni.vals[j];const i=B.cols.findIndex(x=>x.key===c.key);if(i>=0&&Math.abs(bni.vals[i]-cum)>1)bad.push(`${c.label}: balance sheet ${fmtA(bni.vals[i])}, P&L ${fmtA(cum)}`)});
+      if(bni&&pni){let cum=0,covered=false,last=null;const fiscal=MON[String(P.fiscalYearStartMonth||'January').slice(0,3).toLowerCase()]??0;const bad=[];P.cols.forEach((c,j)=>{const [y,m]=c.key.split('-').map(Number),idx=y*12+m;if(m===fiscal+1&&(!c.startDate||c.startDate.endsWith('-01'))){cum=0;covered=true}else if(last!==idx-1)covered=false;last=idx;cum+=pni.vals[j];const i=B.cols.findIndex(x=>x.key===c.key);if(covered&&i>=0&&Math.abs(bni.vals[i]-cum)>1)bad.push(`${c.label}: balance sheet ${fmtA(bni.vals[i])}, P&L ${fmtA(cum)}`)});
         if(bad.length)add({check:'bs_ni',sev:'high',date:pe,name:'',account:'Net income',amount:null,detail:`Balance sheet net income does not match the P&L year to date (${bad.slice(0,3).join('; ')}${bad.length>3?'; …':''}). The P&L must start at the fiscal year start; otherwise check basis, dates or changes to prior periods.`,key:'ni'})}
       for(const [ra,re,lbl] of [[/accumulated depreciation/i,/depreciation/i,'Depreciation'],[/accumulated amorti[sz]ation/i,/amorti[sz]ation/i,'Amortization']]){
         const ad=B.rows.find(r=>!r.total&&ra.test(r.name)),de=P.rows.find(r=>!r.total&&re.test(r.name)&&!/accumulated/i.test(r.name));if(!ad||!de)continue;const bad=[];
@@ -1210,7 +1254,7 @@ function sampleGrid(){
   rows.push([],['TOTAL'],[],['Accrual Basis  Friday, November 27, 2026  10:15 AM GMT+05:30']);
   return rows;
 }
-return {DEF,TYPES,TMAP,CHECKS,ORDER,payAccounts,computeMetrics,fmtM,uncatCandidates,ten99,run1099,t99Year,mlabel,parseAging,runAging,runCashflow,mergeGL,noClassLines,classSummary,vendorList,passRule,sliceRep,chg,parseAccountList,typeHints,typeFromList,detectKind,parseReport,parseRecon,runFinancials,runRecon,reconStatus,plFlags,bsGroup,bsSection,monthEnd,sortF,parseGrid,parseAmt,parseDate,classify,buildModel,runChecks,vendorCounts,sampleGrid,fmtD,fmtA,mkey,nname,hash};
+return {DEF,TYPES,TMAP,CHECKS,ORDER,reportRanges,validISO,csvGrid,payAccounts,computeMetrics,fmtM,uncatCandidates,ten99,run1099,t99Year,mlabel,parseAging,runAging,runCashflow,mergeGL,noClassLines,classSummary,vendorList,passRule,sliceRep,chg,parseAccountList,typeHints,typeFromList,detectKind,parseReport,parseRecon,runFinancials,runRecon,reconStatus,plFlags,bsGroup,bsSection,monthEnd,sortF,parseGrid,parseAmt,parseDate,classify,buildModel,runChecks,vendorCounts,sampleGrid,fmtD,fmtA,mkey,nname,hash};
 })();
 </script>
 <script id="export">
@@ -1248,12 +1292,12 @@ function statement(wb,E,R,kind,D){
   const extra=L>=2?[`Change vs ${C[L-1].label.slice(0,3)}`,'%',`Change vs ${C[L-2].label.slice(0,3)}`,'%']:L>=1?[`Change vs ${C[L-1].label.slice(0,3)}`,'%']:[];
   const fills=['Account',...C.map(c=>c.label),...extra].map((_,i)=>i===0?INK:i===cCol-1?RED:(i===p1-1||i===p2-1)&&i<=nm?'FF444444':INK);
   header(ws,hr,['Account',...C.map(c=>c.label),...extra],{fills,height:30});
-  ws.getColumn(1).width=52;for(let i=2;i<=nm+1;i++)ws.getColumn(i).width=14;const x0=nm+2;extra.forEach((_,k)=>ws.getColumn(x0+k).width=k%2?8:15);
+  ws.getColumn(1).width=52;for(let i=2;i<=nm+1;i++)ws.getColumn(i).width=C[i-2]?.partial?22:14;const x0=nm+2;extra.forEach((_,k)=>ws.getColumn(x0+k).width=k%2?8:15);
   let r=hr+1;
   for(const l of R.lines||[]){
     const row=ws.getRow(r);const a=row.getCell(1);
     if(l.kind==='head'){a.value=l.name;a.font={bold:true,size:10,color:{argb:GREY}};a.alignment={indent:l.depth};r++;continue}
-    const rr=l.row,c=E.chg(rr.vals,L,S,kind);const isTot=l.kind!=='acct',flag=(l.kind==='acct'||l.kind==='computed');
+    const rr=l.row,c=E.chg(rr.vals,L,S,kind,C);const isTot=l.kind!=='acct',flag=(l.kind==='acct'||l.kind==='computed');
     a.value=rr.name;a.alignment={indent:l.depth};a.font={size:10,bold:isTot};
     rr.vals.forEach((v,i)=>{const cell=row.getCell(2+i);cell.value=Math.round(v*100)/100;cell.numFmt=NUM;cell.font={size:10,bold:isTot||i===L}});
     if(L>=1){const cur=colL(cCol),pv=colL(p1);row.getCell(x0).value={formula:`${cur}${r}-${pv}${r}`,result:c.d1};row.getCell(x0+1).value={formula:`IF(${pv}${r}=0,"",(${cur}${r}-${pv}${r})/ABS(${pv}${r}))`,result:c.p1==null?'':c.p1};
@@ -1362,10 +1406,10 @@ function finStatement(wb,R,kind,D){
   const C=R.cols,L=C.length-1;const tot=kind!=='bs';
   ws.getCell('A1').value=D.company;ws.getCell('A1').font={bold:true,size:15};
   ws.getCell('A2').value=name;ws.getCell('A2').font={bold:true,size:12};
-  ws.getCell('A3').value=kind==='bs'?`As of the end of each month, ${C[0].label} to ${C[L].label}`:`${C[0].label} to ${C[L].label}${R.basis?' · '+R.basis.replace(/^./,c=>c.toUpperCase())+' basis':''}`;ws.getCell('A3').font={size:10,color:{argb:GREY}};
+  ws.getCell('A3').value=kind==='bs'?`As of the dates shown, ${C[0].label} to ${C[L].label}`:`${C[0].label} to ${C[L].label}${R.basis?' · '+R.basis.replace(/^./,c=>c.toUpperCase())+' basis':''}`;ws.getCell('A3').font={size:10,color:{argb:GREY}};
   const hr=5;const heads=['',...C.map(c=>c.label),...(tot?['Total']:[])];
   const hrow=ws.getRow(hr);heads.forEach((h,i)=>{const c=hrow.getCell(i+1);c.value=h;c.font={bold:true,size:10,color:{argb:WHITE}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:INK}};c.alignment={horizontal:i?'right':'left',vertical:'middle'}});hrow.height=20;
-  ws.getColumn(1).width=50;for(let i=2;i<=heads.length;i++)ws.getColumn(i).width=14;
+  ws.getColumn(1).width=50;for(let i=2;i<=heads.length;i++)ws.getColumn(i).width=C[i-2]?.partial?22:14;
   const lastCol=heads.length,firstV=colL(2),lastV=colL(1+C.length);let r=hr+1;
   for(const l of R.lines||[]){const row=ws.getRow(r);const a=row.getCell(1);
     if(l.kind==='head'){a.value=l.name;a.font={bold:true,size:10};a.alignment={indent:l.depth};r++;continue}
@@ -1387,7 +1431,7 @@ function buildFinancials(ExcelJS,E,D){
   let r=6;cv.getCell(`B${r}`).value='Contents';cv.getCell(`B${r}`).font={bold:true,size:12};r++;
   const add=(n,d)=>{cv.getCell(`B${r}`).value={text:n,hyperlink:`#'${n}'!A1`};cv.getCell(`B${r}`).font={size:11,color:{argb:'FF257DE0'},underline:true};cv.getCell(`C${r}`).value=d;cv.getCell(`C${r}`).font={size:10,color:{argb:GREY}};r++};
   if(D.metrics&&D.metrics.rows.length){add('Metrics','Profitability, cash, working capital and leverage ratios by month');if(D.metricCharts&&Object.keys(D.metricCharts).length)add('Charts','Trends in revenue, margins, cash, receivables and payables, and the largest expenses')}
-  if(D.pl)add('Profit and Loss','Income and expenses by month, with year-to-date total');
+  if(D.pl)add('Profit and Loss','Income and expenses by month, with selected-range total');
   if(D.bs)add('Balance Sheet','Assets, liabilities and equity at each month end');
   if(D.cf&&D.incCf)add('Cash Flow','Cash from operating, investing and financing activities by month');
   if(D.uncat)add('Uncategorized',`${D.uncat.lines.length} transactions to be classified, with the bank or card each came from · please add a comment for each`);
@@ -1396,19 +1440,19 @@ function buildFinancials(ExcelJS,E,D){
   if(D.pl){const ti=D.pl.rows.find(x=>/^total (income|revenue)$/i.test(x.name)),ni=D.pl.rows.find(x=>/^net income$/i.test(x.name));const L=D.pl.cols.length-1;
     r++;cv.getCell(`B${r}`).value='Highlights';cv.getCell(`B${r}`).font={bold:true,size:12};r++;
     const kv=(k,v)=>{cv.getCell(`B${r}`).value=k;cv.getCell(`B${r}`).font={size:10};const c=cv.getCell(`C${r}`);c.value=v;c.numFmt=NUM;c.font={size:10,bold:true};c.alignment={horizontal:'left'};r++};
-    if(ti){kv(`Total income, ${D.pl.cols[L].label}`,ti.vals[L]);kv('Total income, year to date',Math.round(ti.vals.reduce((a,b)=>a+b,0)*100)/100)}
-    if(ni){kv(`Net income, ${D.pl.cols[L].label}`,ni.vals[L]);kv('Net income, year to date',Math.round(ni.vals.reduce((a,b)=>a+b,0)*100)/100)}
+    if(ti){kv(`Total income, ${D.pl.cols[L].label}`,ti.vals[L]);kv('Total income, selected range',Math.round(ti.vals.reduce((a,b)=>a+b,0)*100)/100)}
+    if(ni){kv(`Net income, ${D.pl.cols[L].label}`,ni.vals[L]);kv('Net income, selected range',Math.round(ni.vals.reduce((a,b)=>a+b,0)*100)/100)}
     if(D.uncat){kv('Uncategorized transactions (net)',Math.round(D.uncat.lines.reduce((a,t)=>a+t.nat,0)*100)/100)}}
   if(D.metrics&&D.metrics.rows.length){const Mx=D.metrics,C=Mx.cols,ws=wb.addWorksheet('Metrics',{properties:{tabColor:{argb:'FF6A4CE2'}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
     ws.getCell('A1').value=`${D.company} – key metrics`;ws.getCell('A1').font={bold:true,size:15};ws.getCell('A2').value=`${C[0].label} to ${C[C.length-1].label}. Ratios use each month's figures; notes explain how each is worked out.`;ws.getCell('A2').font={size:10,color:{argb:GREY}};
     const hr=4,h=ws.getRow(hr);['Metric',...C.map(c=>c.label),'How it is worked out'].forEach((x,i)=>{const c=h.getCell(i+1);c.value=x;c.font={bold:true,size:10,color:{argb:WHITE}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:i===C.length?RED:INK}};c.alignment={horizontal:i&&i<=C.length?'right':'left',vertical:'middle'}});h.height=20;
-    ws.getColumn(1).width=38;for(let i=2;i<=C.length+1;i++)ws.getColumn(i).width=13;ws.getColumn(C.length+2).width=60;
+    ws.getColumn(1).width=38;for(let i=2;i<=C.length+1;i++)ws.getColumn(i).width=C[i-2]?.partial?22:13;ws.getColumn(C.length+2).width=60;
     const fm={'$':NUM,'%':'0.0%','x':'0.00"×"','d':'0" days"','mo':'0.0" mo"'};let r=hr+1,grp='';
     for(const m of Mx.rows){if(m.grp!==grp){grp=m.grp;const gr=ws.getRow(r);gr.getCell(1).value=grp;gr.getCell(1).font={bold:true,size:11};r++}
       const row=ws.getRow(r);row.getCell(1).value=m.label;row.getCell(1).font={size:10};row.getCell(1).alignment={indent:1};m.vals.forEach((v,i)=>{const c=row.getCell(2+i);c.value=v==null||!isFinite(v)?null:Math.round(v*10000)/10000;c.numFmt=fm[m.fmt]||NUM;c.font={size:10,bold:i===C.length-1}});
       const n=row.getCell(C.length+2);n.value=m.note||'';n.font={size:9,color:{argb:GREY}};for(let i=1;i<=C.length+2;i++)row.getCell(i).border={bottom:{style:'thin',color:{argb:LINE}}};r++}
     ws.views=[{state:'frozen',xSplit:1,ySplit:hr}];
-    const ch=D.metricCharts||{};const list=[['trend','Revenue, gross profit and net income'],['margins','Gross margin and net margin'],['cash','Cash at month end and operating cash flow'],['wc','Accounts receivable and accounts payable'],['days','Days sales outstanding and days payables outstanding'],['topexp','Largest expenses, year to date (share of total spending)']].filter(([k])=>ch[k]);
+    const ch=D.metricCharts||{};const list=[['trend','Revenue, gross profit and net income'],['margins','Gross margin and net margin'],['cash','Cash at period end and operating cash flow'],['wc','Accounts receivable and accounts payable'],['days','Days sales outstanding and days payables outstanding'],['topexp','Largest expenses, selected range (share of total spending)']].filter(([k])=>ch[k]);
     if(list.length){const cs=wb.addWorksheet('Charts',{properties:{tabColor:{argb:'FFF47230'}},pageSetup:{orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0}});cs.getCell('A1').value=`${D.company} – charts`;cs.getCell('A1').font={bold:true,size:15};cs.getCell('A2').value=`${C[0].label} to ${C[C.length-1].label}`;cs.getCell('A2').font={size:10,color:{argb:GREY}};
       let rr=4;for(const [k,t] of list){const im=ch[k];cs.getCell(`A${rr}`).value=t;cs.getCell(`A${rr}`).font={bold:true,size:12};const id=wb.addImage({base64:im.b64,extension:'png'});cs.addImage(id,{tl:{col:0,row:rr},ext:{width:im.w,height:im.h}});rr+=Math.ceil(im.h/20)+3}}}
   if(D.pl)finStatement(wb,D.pl,'pl',D);
@@ -1462,7 +1506,7 @@ const CATS={coding:'Coding',bs:'Balance sheet (GL)',anom:'Duplicates & anomalies
 const SRC={manual:'Set manually',list:'From account list',report:'From P&L / Balance Sheet',auto:'Guessed from name'};
 const NEEDS={coding:'gl',bs:'gl',anom:'gl',flux:'fin',aging:'aging',recon:'recon',t99:'gl'};
 const KINDS={gl:'General ledger',pl:'Profit and Loss by month',bs:'Balance Sheet by month',cf:'Cash flow by month',ar_aging:'A/R Aging Summary',ap_aging:'A/P Aging Summary',recon:'Reconciliation summary',coa:'Account list'};
-const HOW={gl:'One or several GL exports (they are merged); add the Class column to check classes',cf:'Statement of Cash Flows, columns by Months',ar_aging:'As of the period end',ap_aging:'As of the period end',pl:'columns by Months, accrual basis',bs:'columns by Months, accrual basis',recon:'Reports, then Reconciliation Summary',coa:'Chart of accounts, Run report (gives exact account types)'};
+const HOW={gl:'One or several GL exports (they are merged); add the Class column to check classes',cf:'Statement of Cash Flows, columns by Months',ar_aging:'As of the period end',ap_aging:'As of the period end',pl:'columns by Months, accrual basis',bs:'columns by Months, accrual basis',recon:'Accounting → Reconcile → Summary; CSV or Excel with Account, Type, Statement ending date and Reconciled on',coa:'Chart of accounts, Run report (gives exact account types)'};
 const ST={open:'Open',client:'Ask client',fixed:'Fixed in books',ignored:'Ignore (OK as is)'};
 const QGROUPS=[['Transactions we need details on',['uncat','misc','xfer','personal','capx','payee','negexp','vendor','dup','large','round','future']],['Month-over-month changes',['flux_pl','flux_missing','flux_new','flux_margin','flux_bs','bs_growth','bs_stale','bs_neg','bs_clear']],['Balances to confirm',['bankconf']],['Statements for reconciliation',['rec_behind','rec_never','rec_lag']],['Receivables and payables',['ar_old','ar_credit','ar_unapplied','ap_old','ap_credit','ap_unapplied','aging_share','stale_ar','credit_ar','stale_ap','credit_ap']],['Cash flow',['cf_ocf']],['Recurring payments',['recur']],['W-9 forms for 1099s',['t99_w9']],['Other items',['neg','ufunds','clearing','liabgrow','basis','bs_tie','bs_ni','bs_dep','cf_tie','cf_ni','aging_tie','noclass']]];
 const blankReports=()=>({gl:null,pl:null,bs:null,cf:null,ar_aging:null,ap_aging:null,recon:null,coa:null});
@@ -1477,7 +1521,7 @@ function peDate(){const v=$('#pe').value;if(!v)return null;const [y,m,d]=v.split
 function isoD(d){return d?d.toISOString().slice(0,10):''}
 function hasAny(){const r=st.rep;return Object.values(r).some(Boolean)}
 function renderKinds(){$('#kinds').innerHTML=Object.keys(KINDS).map(k=>`<li class="${st.rep[k]?'ok':''}"><b>${KINDS[k]}</b><span>${st.rep[k]?esc(st.files[k]):esc(HOW[k])}</span></li>`).join('')}
-function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};$('#client').value='';$('#pe').value=''}
+function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};st.finKey=null;st.finOpen=null;$('#client').value='';$('#pe').value=''}
 // add one parsed report; returns a message
 function addReport(kind,grid,label,isSample){
   let obj;
@@ -1494,7 +1538,7 @@ function addReport(kind,grid,label,isSample){
 function periodEnd(){
   const u=peDate();if(u)return u;
   if(st.model)return st.model.periodEnd;
-  const r=st.rep;if(r.bs||r.pl||r.cf)return E.monthEnd(finKey());if(r.ar_aging||r.ap_aging)return (r.ar_aging||r.ap_aging).asOf;
+  const r=st.rep;if(r.bs||r.pl||r.cf){const c=(r.bs||r.pl||r.cf).cols.find(x=>x.key===finKey());return c&&c.endDate?E.parseDate(c.endDate):E.monthEnd(finKey())}if(r.ar_aging||r.ap_aging)return (r.ar_aging||r.ap_aging).asOf;
   if(r.recon)return r.recon.rows.reduce((m,x)=>!m||x.stmt>m?x.stmt:m,null);return null;
 }
 function recompute(){
@@ -1506,7 +1550,7 @@ function recompute(){
   if(st.model)F=F.concat(E.runChecks(st.model,st.settings,st.hist),E.run1099(st.model,st.settings,st.t99));
   const fr=finReps();
   if(r.pl||r.bs)F=F.concat(E.runFinancials(fr,st.settings));
-  if(r.recon)F=F.concat(E.runRecon(r.recon,st.settings,{bs:fr.bs,periodEnd:pe}));
+  if(r.recon)F=F.concat(E.runRecon(r.recon,st.settings,{bs:r.bs,periodEnd:pe}));
   if(fr.cf)F=F.concat(E.runCashflow(fr.cf,{bs:fr.bs,pl:fr.pl},st.settings));
   if(r.ar_aging||r.ap_aging)F=F.concat(E.runAging(r.ar_aging,r.ap_aging,st.settings,{bs:st.rep.bs}));
   st.findings=E.sortF(F);
@@ -1609,12 +1653,17 @@ function renderFinancials(){
   const kind=st.finStmt,R=FR[kind],FULL=st.rep[kind];
   document.querySelectorAll('[data-stmt]').forEach(b=>{b.classList.toggle('on',b.dataset.stmt===kind);b.disabled=!FR[b.dataset.stmt]});
   document.querySelectorAll('[data-for]').forEach(x=>x.hidden=x.dataset.for!==(kind==='cf'?'pl':kind));
-  const ms=$('#finMonth');const opts=finKeys().slice(1).map(k=>`<option value="${esc(k)}"${k===finKey()?' selected':''}>${esc(E.mlabel(k).slice(0,3)+' '+k.slice(0,4))}</option>`).join('');if(ms.innerHTML!==opts)ms.innerHTML=opts;ms.value=finKey();
+  const ms=$('#finMonth');const opts=finKeys().map(k=>`<option value="${esc(k)}"${k===finKey()?' selected':''}>${esc((FULL.cols.find(c=>c.key===k)||{}).label||E.mlabel(k).slice(0,3)+' '+k.slice(0,4))}</option>`).join('');if(ms.innerHTML!==opts)ms.innerHTML=opts;ms.value=finKey();
   const C=R.cols,L=C.length-1;
-  if(L<1){el.innerHTML='<p class="empty">Pick a later month: the comparison needs at least one month before it.</p>';return}
+  if(L<1){
+    $('#finRule').textContent='Only one month is in this view. Month-to-month comparisons need at least two months.';
+    const body=(R.lines||[]).map(l=>l.kind==='head'?'<tr class="sh"><td colspan="2" style="padding-left:'+(12+l.depth*16)+'px">'+esc(l.name)+'</td></tr>':'<tr class="ln'+(l.kind==='acct'?'':' tot')+'"><td style="padding-left:'+(12+l.depth*16)+'px">'+esc(l.row.name)+'</td><td class="amt cur">'+E.fmtA(l.row.vals[0])+'</td></tr>').join('');
+    el.innerHTML='<h3 class="sec">'+(kind==='pl'?'Profit and Loss':kind==='cf'?'Cash flow':'Balance Sheet')+': '+esc(C[0].label)+'</h3><div class="scroll"><table class="fs"><thead><tr><th>Account</th><th class="r">'+esc(C[0].label)+'</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+    return;
+  }
   const S={...E.DEF,...st.settings};const amt=kind==='bs'?S.bsAmt:S.fluxAmt,pct=kind==='bs'?S.bsPct:S.fluxPct;
-  $('#finRule').textContent=`Highlighted when the change from ${C[L-1].label} to ${C[L].label} is large: ${RULETXT[S.fluxRule]||RULETXT.and} ${S.fluxRule==='pct'?'':'$'+E.fmtA(amt).replace('.00','')}${S.fluxRule==='and'||S.fluxRule==='or'?' / ':''}${S.fluxRule==='amt'?'':pct+'%'}. ${L>=2?`The change from ${C[L-2].label} is shown alongside and marked by the same rule.`:''}`;
-  const lines=R.lines||[];const info=new Map();for(const l of lines)if(l.row)info.set(l.row,E.chg(l.row.vals,L,S,kind));
+  $('#finRule').textContent=`Highlighted when the change from ${C[L-1].label} to ${C[L].label} is large: ${RULETXT[S.fluxRule]||RULETXT.and} ${S.fluxRule==='pct'?'':'$'+E.fmtA(amt).replace('.00','')}${S.fluxRule==='and'||S.fluxRule==='or'?' / ':''}${S.fluxRule==='amt'?'':pct+'%'}. ${L>=2?`The change from ${C[L-2].label} is shown alongside and marked by the same rule.`:''}${C.some(c=>c.partial)?' Partial months show the actual days in parentheses; P&L and cash flow comparisons involving a partial month are not highlighted.':''}`;
+  const lines=R.lines||[];const info=new Map();for(const l of lines)if(l.row)info.set(l.row,E.chg(l.row.vals,L,S,kind,R.cols));
   const pick=re=>R.rows.find(r=>re.test(r.name));
   const ser=(kind==='pl'?[['Total income',/^total (income|revenue)$/i],['Gross profit',/^gross profit$/i],['Net income',/^net income$/i]]:kind==='cf'?[['Net income',/^net income$/i],['Operating cash flow',/^net cash (provided|used).*operating/i],['Net cash change',/^net cash (increase|decrease|change)|^net (increase|decrease|change) in cash/i]]:[['Total assets',/^total assets$/i],['Total liabilities',/^total liabilities$/i],['Total equity',/^total equity$/i]]).map(([n,re],i)=>{const r=pick(re);return r?{name:n,vals:r.vals,color:`var(--s${i+1})`}:null}).filter(Boolean);
   const leaves=lines.filter(l=>l.kind==='acct').map(l=>({r:l.row,c:info.get(l.row)})).filter(x=>x.c.d1!=null&&Math.abs(x.c.d1)>=0.5).sort((a,b)=>Math.abs(b.c.d1)-Math.abs(a.c.d1)).slice(0,10);
@@ -1640,7 +1689,7 @@ function renderFinancials(){
 }
 function renderRecon(){
   const el=$('#recon');const RC=st.rep.recon;
-  if(!RC){el.innerHTML='<p class="empty">Upload the QuickBooks Reconciliation Summary (Reports, then Reconciliation Summary, then export) to check which accounts are reconciled through the period end.</p>';return}
+  if(!RC){el.innerHTML='<p class="empty">Reconciliation status is not available from the QuickBooks API (including Client Overview → Banking Activity). Open Accounting → Reconcile → Summary in QuickBooks. Upload the account-level CSV or Excel file using Upload files above; include Account, Type, Statement ending date and Reconciled on. If no export is available, copy the summary rows to Excel with these headings. No reconciliation status is assumed without that report.</p>';return}
   const pe=periodEnd();const rows=E.reconStatus(RC,st.settings,{periodEnd:pe});const B=st.rep.bs;
   const nk=s=>String(s||'').toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim();
   const bal=a=>{if(!B)return null;const k=nk(a.split(':').pop());const r=B.rows.find(x=>!x.total&&nk(x.name)===k);return r?r.vals[r.vals.length-1]:null};
@@ -1799,12 +1848,17 @@ async function readFiles(list){
   const out=[],errs=[];
   for(const f of files){
     try{
-      if(typeof XLSX==='undefined')throw new Error('the spreadsheet reader did not load; check the connection and reload');
-      const lower=f.name.toLowerCase();let wb;
-      if(/\.(csv|txt)$/.test(lower))wb=XLSX.read(await f.text(),{type:'string',raw:true});else wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:false});
+      const lower=f.name.toLowerCase(),isText=/\.(csv|txt)$/.test(lower);let sheets;
+      if(typeof XLSX==='undefined'){
+        if(!isText)throw new Error('the Excel reader did not load; reload or save the report as CSV');
+        const text=await f.text();sheets=[{name:'CSV',grid:E.csvGrid(text,lower.endsWith('.txt')&&text.includes('\t')?'\t':',')}];
+      }else{
+        const wb=isText?XLSX.read(await f.text(),{type:'string',raw:true}):XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:false});
+        sheets=wb.SheetNames.map(name=>({name,grid:XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:''})}));
+      }
       let done=false,last='';
-      for(const sn of wb.SheetNames){const grid=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});const kind=E.detectKind(grid);if(!kind){last='report type not recognized';continue}
-        try{out.push(addReport(kind,grid,f.name+(wb.SheetNames.length>1?' · '+sn:''),false));done=true;break}catch(e){last=e.message}}
+      for(const {name,grid} of sheets){const kind=E.detectKind(grid);if(!kind){last='report type not recognized';continue}
+        try{out.push(addReport(kind,grid,f.name+(sheets.length>1?' · '+name:''),false));done=true;break}catch(e){last=e.message}}
       if(!done)errs.push(`${f.name}: ${last||'no usable sheet'}`);
     }catch(e){errs.push(`${f.name}: ${e.message}`)}
   }
@@ -1822,7 +1876,7 @@ $('#tiles').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');
 [['#fCat','cat'],['#fSev','sev'],['#fSt','st']].forEach(([s,k])=>$(s).addEventListener('change',e=>{st.filter[k]=e.target.value;renderTiles();renderFindings()}));
 $('#fQ').addEventListener('input',e=>{st.filter.q=e.target.value;renderFindings()});
 document.querySelectorAll('[data-stmt]').forEach(b=>b.addEventListener('click',()=>{st.finStmt=b.dataset.stmt;st.finOpen=null;renderFinancials()}));
-$('#finMonth').addEventListener('change',e=>{st.finKey=e.target.value;st.finOpen=null;$('#pe').value='';recompute()});
+$('#finMonth').addEventListener('change',e=>{st.finKey=e.target.value;st.finOpen=null;recompute()});
 $('#finShow').addEventListener('change',e=>{st.finShow=e.target.value;st.finOpen=null;renderFinancials()});
 const toggleLine=tr=>{const k=st.finStmt+':'+tr.dataset.line;st.finOpen=st.finOpen===k?null:k;renderFinancials();const n=document.querySelector(`#financials tr[data-line="${tr.dataset.line}"]`);if(n)n.focus({preventScroll:true})};
 $('#financials').addEventListener('click',e=>{const tr=e.target.closest('tr[data-line]');if(tr)toggleLine(tr)});
@@ -1846,14 +1900,14 @@ function chartImages(fr){const out={};const S={...E.DEF,...st.settings};const he
     const defs=kind==='pl'?[['Total income',/^total (income|revenue)$/i],['Gross profit',/^gross profit$/i],['Net income',/^net income$/i]]:[['Total assets',/^total assets$/i],['Total liabilities',/^total liabilities$/i],['Total equity',/^total equity$/i]];
     const ser=defs.map(([n,re],i)=>{const r=R.rows.find(x=>re.test(x.name));return r?{name:n,vals:r.vals,hex:hex[i]}:null}).filter(Boolean);
     try{if(ser.length)out[kind+'Trend']=XlsxExport.lineChartPNG(R.cols,ser,L);
-      const items=(R.lines||[]).filter(l=>l.kind==='acct').map(l=>{const c=E.chg(l.row.vals,L,S,kind);return {name:l.row.name,d:c.d1,p:c.p1,hit:c.hit1}}).filter(x=>x.d!=null&&Math.abs(x.d)>=0.5).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d)).slice(0,12);
+      const items=(R.lines||[]).filter(l=>l.kind==='acct').map(l=>{const c=E.chg(l.row.vals,L,S,kind,R.cols);return {name:l.row.name,d:c.d1,p:c.p1,hit:c.hit1}}).filter(x=>x.d!=null&&Math.abs(x.d)>=0.5).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d)).slice(0,12);
       if(items.length)out[kind+'Bars']=XlsxExport.barsPNG(items)}catch(e){}}
   return out}
 async function buildXlsx(){
     const ExcelJS=await loadExcelJS();const fr=finReps();const S={...E.DEF,...st.settings};const pe=periodEnd();
     const sevT={high:'High',med:'Medium',low:'Low'};
     const counts=Object.keys(CATS).map(c=>{const F=st.findings.filter(f=>f.cat===c);const n=s=>F.filter(f=>statusOf(f)===s).length;return {area:CATS[c],loaded:srcLoaded(c),total:F.length,open:n('open'),client:n('client'),fixed:n('fixed'),ignored:n('ignored'),high:F.some(f=>f.sev==='high'&&statusOf(f)==='open')}});
-    const reconRows=st.rep.recon?[...E.reconStatus(st.rep.recon,S,{periodEnd:pe}).map(r=>{const k=String(r.account.split(':').pop()).toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim();const b=fr.bs&&fr.bs.rows.find(x=>!x.total&&x.name.toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim()===k);return {account:r.account,type:r.type,stmt:E.fmtD(r.stmt),rec:E.fmtD(r.rec),late:Math.max(0,r.late),status:r.ok?'Current':`Behind ${r.late} days`,ok:r.ok,balance:b?b.vals[b.vals.length-1]:null}}),...st.findings.filter(f=>f.check==='rec_never').map(f=>({account:f.account,type:'',stmt:'',rec:'',late:null,status:'Never reconciled',ok:false,balance:f.amount}))]:[];
+    const reconRows=st.rep.recon?[...E.reconStatus(st.rep.recon,S,{periodEnd:pe}).map(r=>{const k=String(r.account.split(':').pop()).toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim();const b=st.rep.bs&&st.rep.bs.rows.find(x=>!x.total&&x.name.toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim()===k);return {account:r.account,type:r.type,stmt:E.fmtD(r.stmt),rec:E.fmtD(r.rec),late:Math.max(0,r.late),status:r.ok?'Current':`Behind ${r.late} days`,ok:r.ok,balance:b?b.vals[b.vals.length-1]:null}}),...st.findings.filter(f=>f.check==='rec_never').map(f=>({account:f.account,type:'',stmt:'',rec:'',late:null,status:'Never reconciled',ok:false,balance:f.amount}))]:[];
     const amtTxt=k=>(k==='bs'?S.bsAmt:S.fluxAmt).toLocaleString('en-US');
     const D={company:st.company||$('#client').value.trim(),client:$('#client').value.trim(),reviewer:$('#reviewer').value.trim(),periodLabel:E.fmtD(pe),settings:S,pl:fr.pl,bs:fr.bs,
       ruleText:`${RULETXT[S.fluxRule]||RULETXT.and} the limit against the previous month (P&L $${amtTxt('pl')} / ${S.fluxPct}%, Balance Sheet $${amtTxt('bs')} / ${S.bsPct}%)`,
@@ -1877,19 +1931,19 @@ async function saveXl(x){
     else toast('The download did not go through'+(c?` (${c})`:'')+(e&&e.message?': '+e.message:'')+'.','err',again);}
 }
 async function copyStatement(){
-  const FR=finReps();const kind=st.finStmt,R=FR[kind];if(!R||R.cols.length<2){toast('Load the P&L or Balance Sheet by month first.','err');return}
+  const FR=finReps();const kind=st.finStmt,R=FR[kind];if(!R||!R.cols.length){toast('Load a financial statement first.','err');return}
   const C=R.cols,L=C.length-1,S={...E.DEF,...st.settings};const nf="mso-number-format:'\\#\\,\\#\\#0\\.00\;\\(\\#\\,\\#\\#0\\.00\\)'",pf="mso-number-format:'0%'";
   const td=(v,st2='')=>`<td style="font-family:Calibri;font-size:10pt;${st2}">${v}</td>`;const num=(v,st2='')=>v==null||v===''?td('',st2):td(Math.round(v*100)/100,`${nf};text-align:right;${st2}`);const pc=(v,st2='')=>v==null?td('',st2):td(Math.round(v*1000)/1000,`${pf};text-align:right;${st2}`);
-  const ex=L>=2?[`Change vs ${C[L-1].label.slice(0,3)}`,'%',`Change vs ${C[L-2].label.slice(0,3)}`,'%']:[`Change vs ${C[L-1].label.slice(0,3)}`,'%'];
-  let h=`<table><tr>${td(`<b>${esc(st.company||'')} – ${kind==='pl'?'Profit and Loss':kind==='cf'?'Cash Flow':'Balance Sheet'}</b>`,'font-size:14pt')}</tr><tr>${td(esc(`${C[0].label} to ${C[L].label}${R.basis?', '+R.basis+' basis':''}. Highlighted: change from ${C[L-1].label} crosses the rule.`),'color:#6b6b6b')}</tr><tr></tr>`;
+  const ex=L>=2?[`Change vs ${C[L-1].label.slice(0,3)}`,'%',`Change vs ${C[L-2].label.slice(0,3)}`,'%']:L>=1?[`Change vs ${C[L-1].label.slice(0,3)}`,'%']:[];
+  let h=`<table><tr>${td(`<b>${esc(st.company||'')} – ${kind==='pl'?'Profit and Loss':kind==='cf'?'Cash Flow':'Balance Sheet'}</b>`,'font-size:14pt')}</tr><tr>${td(esc(`${C[0].label} to ${C[L].label}${R.basis?', '+R.basis+' basis':''}. ${L>=1?'Highlighted: change from '+C[L-1].label+' crosses the rule.':'Single month; no comparison.'}`),'color:#6b6b6b')}</tr><tr></tr>`;
   h+='<tr>'+['Account',...C.map(c=>c.label),...ex].map((x,i)=>td(`<b>${esc(x)}</b>`,`background:${i===L+1?'#e4002b':'#111111'};color:#ffffff;${i?'text-align:right;':''}`)).join('')+'</tr>';
   for(const l of R.lines||[]){const ind='&nbsp;'.repeat(l.depth*4);
     if(l.kind==='head'){h+=`<tr>${td(ind+'<b>'+esc(l.name)+'</b>','color:#6b6b6b')}</tr>`;continue}
-    const r=l.row,c=E.chg(r.vals,L,S,kind),tot=l.kind!=='acct',fl=l.kind!=='total';const hit=fl&&c.hit1;const bg=hit?'background:#fdecef;':l.kind==='computed'?'background:#f4f4f4;':'';const bd=tot?'border-top:.5pt solid #111111;font-weight:bold;':'';
+    const r=l.row,c=E.chg(r.vals,L,S,kind,C),tot=l.kind!=='acct',fl=l.kind!=='total';const hit=fl&&c.hit1;const bg=hit?'background:#fdecef;':l.kind==='computed'?'background:#f4f4f4;':'';const bd=tot?'border-top:.5pt solid #111111;font-weight:bold;':'';
     const red=x=>x?'color:#e4002b;font-weight:bold;':'';
-    h+='<tr>'+td(ind+esc(r.name),bg+bd+(hit?'font-weight:bold;border-left:2pt solid #e4002b;':''))+r.vals.map((v,i)=>num(v,bg+bd+(i===L?'font-weight:bold;':''))).join('')+num(c.d1,bg+bd+red(fl&&c.hit1))+pc(c.p1,bg+bd+red(fl&&c.hit1))+(L>=2?num(c.d2,bg+bd+red(fl&&c.hit2))+pc(c.p2,bg+bd+red(fl&&c.hit2)):'')+'</tr>'}
+    h+='<tr>'+td(ind+esc(r.name),bg+bd+(hit?'font-weight:bold;border-left:2pt solid #e4002b;':''))+r.vals.map((v,i)=>num(v,bg+bd+(i===L?'font-weight:bold;':''))).join('')+(L>=1?num(c.d1,bg+bd+red(fl&&c.hit1))+pc(c.p1,bg+bd+red(fl&&c.hit1)):'')+(L>=2?num(c.d2,bg+bd+red(fl&&c.hit2))+pc(c.p2,bg+bd+red(fl&&c.hit2)):'')+'</tr>'}
   h+='</table>';
-  const plain=[['Account',...C.map(c=>c.label),...ex].join('\t'),...(R.lines||[]).filter(l=>l.row).map(l=>{const c=E.chg(l.row.vals,L,S,kind);return [l.row.name,...l.row.vals,c.d1,c.p1,...(L>=2?[c.d2,c.p2]:[])].map(v=>v==null?'':v).join('\t')})].join('\n');
+  const plain=[['Account',...C.map(c=>c.label),...ex].join('\t'),...(R.lines||[]).filter(l=>l.row).map(l=>{const c=E.chg(l.row.vals,L,S,kind,R.cols);return [l.row.name,...l.row.vals,...(L>=1?[c.d1,c.p1]:[]),...(L>=2?[c.d2,c.p2]:[])].map(v=>v==null?'':v).join('\t')})].join('\n');
   try{if(window.ClipboardItem&&navigator.clipboard.write){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([h],{type:'text/html'}),'text/plain':new Blob([plain],{type:'text/plain'})})])}else await navigator.clipboard.writeText(plain);
     toast(`${kind==='pl'?'Profit and Loss':kind==='cf'?'Cash flow':'Balance Sheet'} copied with formatting. Paste into Excel (Ctrl+V).`,'ok')}
   catch(e){toast('Copy was blocked by the browser. Try again, or use Download Excel where downloads work.','err')}
@@ -1997,16 +2051,26 @@ const browserDl={save:async({filename,data})=>{const u=URL.createObjectURL(data)
 
 function qMsg(t,err){const m=$('#qMsg');m.textContent=t||'';m.className='msg'+(err?' err':'')}
 const ymdOf=t=>t.toISOString().slice(0,10);
-const fom=(y,m)=>ymdOf(new Date(Date.UTC(y,m-1,1)));
-const eom=(y,m)=>ymdOf(new Date(Date.UTC(y,m,0)));
 function defaultPe(){const n=new Date();return ymdOf(new Date(Date.UTC(n.getFullYear(),n.getMonth(),0)))}
+function qRangeInputs(){
+  const pe=$('#qPe').value;
+  for(const [sel,wrap,from] of [['qMonths','qFinCustom','qFinFrom'],['qGl','qGlCustom','qGlFrom']]){
+    const custom=$('#'+sel).value==='custom',input=$('#'+from);
+    $('#'+wrap).hidden=!custom;input.disabled=!custom||Q.busy;input.required=custom;input.max=pe||'2199-12-31';
+  }
+  for(const id of ['qCo','qPe','qMonths','qGl'])$('#'+id).disabled=Q.busy;
+  const hint=$('#qRangeHint');
+  try{const r=qSelectedRanges();hint.textContent='Financial reports: '+r.finStart+' to '+r.end+' · General ledger: '+r.glStart+' to '+r.end+'. Aging as of '+r.end+'.'}
+  catch(_){hint.textContent='Both ranges end on the period end / To date above. Aging uses that same date.'}
+}
+function qSelectedRanges(){return E.reportRanges($('#qPe').value,$('#qMonths').value,$('#qGl').value,$('#qFinFrom').value,$('#qGlFrom').value)}
 function qRender(){
   const sel=$('#qCo'),cur=sel.value;
   if(!Q.cos.length)sel.innerHTML='<option value="">No company connected yet</option>';
   else sel.innerHTML=Q.cos.map(c=>`<option value="${esc(c.realmId)}">${esc(c.name)}${c.needsReconnect?' (connect again)':''}</option>`).join('');
   if(cur&&Q.cos.some(c=>c.realmId===cur))sel.value=cur;
   const has=!!sel.value;
-  $('#qPull').disabled=!has||Q.busy;$('#qDisc').disabled=!has||Q.busy;$('#qConnect').disabled=Q.busy;
+  $('#qPull').disabled=!has||Q.busy;$('#qDisc').disabled=!has||Q.busy;$('#qConnect').disabled=Q.busy;qRangeInputs();
   const selCo=Q.cos.find(c=>c.realmId===sel.value);const live=selCo?selCo.live:Q.env==='production';
   $('#qEnv').textContent=live?'Live company':'Sandbox';
 }
@@ -2041,11 +2105,10 @@ async function qPull(){
   const realm=$('#qCo').value;const co=Q.cos.find(x=>x.realmId===realm);
   if(!co){qMsg('Connect a company first.',true);return}
   if(co.needsReconnect){qMsg(`The connection to ${co.name} has expired. Use Connect a company and pick it again.`,true);return}
-  const pe=$('#qPe').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(pe)){qMsg('Choose the period end date.',true);$('#qPe').focus();return}
-  const [y,m]=pe.split('-').map(Number);
-  const nM=Number($('#qMonths').value)||12;const finStart=fom(y,m-nM+1);
-  const glOpt=$('#qGl').value;const glFirst=glOpt==='month'?[y,m]:glOpt==='3'?[y,m-2]:glOpt==='12'?[y,m-11]:[y,1];
-  const glMonths=[];for(let k=0;;k++){const t=new Date(Date.UTC(glFirst[0],glFirst[1]-1+k,1));const yy=t.getUTCFullYear(),mm=t.getUTCMonth()+1;const s=fom(yy,mm);if(s>pe)break;const e=eom(yy,mm);glMonths.push([s,e>pe?pe:e])}
+  if(Q.busy)return;
+  let ranges;
+  try{ranges=qSelectedRanges()}catch(e){qMsg(e.message,true);$('#qbo .opts').open=true;return}
+  const {end:pe,finStart,glMonths}=ranges;
   Q.busy=true;qRender();
   const ok=[],errs=[],none=[];
   const q=p=>'/api/qbo/report?'+new URLSearchParams({realm,...p}).toString();
@@ -2057,7 +2120,7 @@ async function qPull(){
     const jobs=[['pl',{start:finStart,end:pe}],['bs',{start:finStart,end:pe}],['cf',{start:finStart,end:pe}],['ar_aging',{asof:pe}],['ap_aging',{asof:pe}],['coa',{}]];
     for(const [k,p] of jobs){
       qMsg(`Pulling ${KINDS[k]}…`);
-      try{const r=await api(q({kind:k,name,...p}));if(r.empty){none.push(KINDS[k]);continue}addReport(k,r.grid,r.label,false);ok.push(KINDS[k])}
+      try{const r=await api(q({kind:k,name,...p}));if(r.empty){none.push(KINDS[k]);continue}addReport(k,r.grid,r.label,false);if(k==='pl')st.rep.pl.fiscalYearStartMonth=info.fiscalYearStartMonth;ok.push(KINDS[k])}
       catch(e){if(e.status===401||e.code==='reconnect')throw e;errs.push(`${KINDS[k]}: ${e.message}`)}
     }
     let glN=0;
@@ -2075,7 +2138,7 @@ async function qPull(){
     $('#client').value=name;$('#pe').value=pe;
     if(hasAny()){recompute();loadHistory();location.hash='findings'}
     qLoad(realm).catch(()=>{});
-    const parts=[ok.length?`Pulled from QuickBooks for ${name}: ${ok.join(', ')}.`:'Nothing could be pulled.',none.length?`No data for the period: ${none.join(', ')}.`:'',errs.length?`Problems: ${errs.join(' · ')}`:'','Upload the reconciliation summary to add the reconciliation checks.'].filter(Boolean);
+    const parts=[ok.length?`Pulled from QuickBooks for ${name}: ${ok.join(', ')}.`:'Nothing could be pulled.',none.length?`No data for the period: ${none.join(', ')}.`:'',errs.length?`Problems: ${errs.join(' · ')}`:'','Upload the Accounting → Reconcile → Summary file to add the reconciliation checks.'].filter(Boolean);
     qMsg(parts.join(' '),errs.length>0||!ok.length);msg('');
   }catch(e){
     if(e.code==='reconnect'){await qLoad().catch(()=>{});qMsg(e.message,true)}
@@ -2086,6 +2149,7 @@ $('#qConnect').addEventListener('click',qConnect);
 $('#qDisc').addEventListener('click',qDisconnect);
 $('#qPull').addEventListener('click',qPull);
 $('#qCo').addEventListener('change',qRender);
+for(const id of ['qPe','qMonths','qGl','qFinFrom','qGlFrom'])$('#'+id).addEventListener('change',qRangeInputs);
 $('#qLogout').addEventListener('click',async()=>{try{await api('/api/auth',{method:'POST',body:{action:'logout'}})}catch(_){}showGate()});
 $('#gateForm').addEventListener('submit',async e=>{
   e.preventDefault();const b=e.submitter||$('#gateForm button');b.disabled=true;$('#gateMsg').textContent='';

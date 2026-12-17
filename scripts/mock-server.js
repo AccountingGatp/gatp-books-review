@@ -38,6 +38,55 @@ function issue() {
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', intuit_tid: 'mock-tid' } });
 const emptyReport = (start, end) => ({ Header: { StartPeriod: start, EndPeriod: end, Option: [{ Name: 'NoReportData', Value: 'true' }] }, Columns: F.gl('2026-01').Columns, Rows: {} });
 
+// Restrict fixture columns to the requested dates for the range UI regression tests.
+function financialFixture(report, q) {
+  const r = structuredClone(report);
+  const keep = r.Columns.Column.map((c,i) => {
+    const month = c.MetaData?.find(m => m.Name === 'StartDate')?.Value?.slice(0,7);
+    return i === 0 || !month || (month >= q.start_date.slice(0,7) && month <= q.end_date.slice(0,7));
+  });
+  r.Columns.Column = r.Columns.Column.filter((_,i) => keep[i]);
+  function trim(node) {
+    if (node.ColData) node.ColData = node.ColData.filter((_,i) => keep[i]);
+    if (node.Header) trim(node.Header);
+    if (node.Summary) trim(node.Summary);
+    for (const child of node.Rows?.Row || []) trim(child);
+  }
+  trim(r);
+  r.Header.StartPeriod = q.start_date;
+  r.Header.EndPeriod = q.end_date;
+  if (!keep.slice(1).some((v,i) => v && report.Columns.Column[i+1].MetaData?.some(m=>m.Name==='StartDate'))) return emptyReport(q.start_date,q.end_date);
+  return r;
+}
+
+function ledgerFixture(ym, q) {
+  const r = F.gl(ym);
+  r.Header.StartPeriod = q.start_date;
+  r.Header.EndPeriod = q.end_date;
+  // Keep only transactions in the mocked request (carry forward the opening
+  // balance from the last excluded line in each account).
+  const visit = node => {
+    const rows = node.Rows?.Row;
+    if (!rows) return 0;
+    let amount = 0;
+    const before = rows.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.ColData?.[0]?.value || '') && x.ColData[0].value < q.start_date);
+    const beg = rows.find(x => x.ColData?.[0]?.value === 'Beginning Balance');
+    if (beg && before.length) beg.ColData[8].value = before.at(-1).ColData[8].value;
+    node.Rows.Row = rows.filter(x => {
+      if (x.Rows) { amount += visit(x); return true; }
+      const date = x.ColData?.[0]?.value || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return true;
+      if (date < q.start_date || date > q.end_date) return false;
+      amount += Number(x.ColData[7].value);
+      return true;
+    });
+    if (node.Summary?.ColData?.[7]) node.Summary.ColData[7].value = amount.toFixed(2);
+    return amount;
+  };
+  visit(r);
+  return r;
+}
+
 function intuit(url, init) {
   const u = new URL(url);
   if (u.pathname === '/token') {
@@ -55,8 +104,8 @@ function intuit(url, init) {
   const q = Object.fromEntries(u.searchParams);
   if (p.startsWith('companyinfo/')) return json({ CompanyInfo: { CompanyName: 'Lakeside Design LLC', Country: 'US', FiscalYearStartMonth: 'January' } });
   if (p === 'preferences') return json({ Preferences: { AccountingInfoPrefs: { ClassTrackingPerTxnLine: true }, CurrencyPrefs: { MultiCurrencyEnabled: false }, ReportPrefs: { ReportBasis: 'Accrual' } } });
-  if (p === 'reports/ProfitAndLoss') return json(F.pl);
-  if (p === 'reports/BalanceSheet') return json(F.bs);
+  if (p === 'reports/ProfitAndLoss') return json(financialFixture(F.pl, q));
+  if (p === 'reports/BalanceSheet') return json(financialFixture(F.bs, q));
   if (p === 'reports/CashFlow') return json(emptyReport(q.start_date, q.end_date));
   if (p === 'reports/AgedReceivables') return json(F.arAging);
   if (p === 'reports/AgedPayables') return json(emptyReport(q.report_date, q.report_date));
@@ -66,7 +115,7 @@ function intuit(url, init) {
     const ym = q.start_date.slice(0, 7);
     if (q.start_date === '2026-02-01' && q.end_date === '2026-02-28') { stats.tooLargeServed++; return json({ Header: {}, Columns: F.gl(ym).Columns, Rows: { Row: [{ ColData: [{ value: 'Unable to display more data. Please reduce the date range.' }] }] } }); }
     if (q.start_date === '2026-02-15') return json(emptyReport(q.start_date, q.end_date));
-    if (['2026-01', '2026-02', '2026-03'].includes(ym)) return json(F.gl(ym));
+    if (['2026-01', '2026-02', '2026-03'].includes(ym)) return json(ledgerFixture(ym, q));
     return json(emptyReport(q.start_date, q.end_date));
   }
   return json({ Fault: { Error: [{ Message: 'mock: unknown ' + p }] } }, 400);
