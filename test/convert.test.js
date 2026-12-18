@@ -185,3 +185,21 @@ test('saved reconciliation round trips dates and checks without losing balance-s
   assert.ok(E.runRecon(b,{},ctx).some(f=>f.check==='rec_behind'&&f.amount!=null));
   assert.throws(()=>E.decodeRecon({...saved,rows:[{account:'x',stmt:'2026-02-30'}]}),/invalid row/);
 });
+test('reconciliation uses the period-end balance, infers cards without a Type column and checks statement balances', () => {
+  const bs=E.parseReport(financialGrid(F.bs,'bs',CO).grid,'bs');
+  const RC=E.parseRecon([['Reconciliation Summary'],['Account','Statement ending date','Reconciled on'],['Checking','2026-02-28','2026-03-05'],['Checking','2026-01-31','2026-02-03'],['Amex','2026-03-15','2026-03-18']]);
+  const pe=new Date('2026-03-31T00:00:00Z');
+  const rows=E.reconAccounts(RC,{},{bs,periodEnd:pe,stmt:{[E.rkey('Checking')]:{bal:1000,unc:-50}}});
+  const chk=rows.find(r=>r.account==='Checking'),amex=rows.find(r=>r.account==='Amex');
+  assert.equal(chk.stmt.toISOString().slice(0,10),'2026-02-28');
+  assert.equal(chk.status,'behind');
+  assert.equal(amex.cc,true);
+  assert.equal(amex.status,'current');
+  assert.equal(chk.adjusted,950);
+  assert.equal(chk.diff,Math.round((chk.books-950)*100)/100);
+  const feb=E.reconAccounts(RC,{},{bs,periodEnd:new Date('2026-02-28T00:00:00Z')}).find(r=>r.account==='Checking');
+  assert.notEqual(feb.books,chk.books);
+  const F2=E.runRecon(RC,{},{bs,periodEnd:pe,stmt:{[E.rkey('Checking')]:{bal:1000}}});
+  assert.equal(F2.filter(f=>f.check==='rec_behind').length,1);
+  assert.ok(F2.some(f=>f.check==='rec_diff'&&f.account==='Checking'));
+});

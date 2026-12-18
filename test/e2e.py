@@ -136,12 +136,59 @@ with sync_playwright() as p:
     page.screenshot(path=f"{OUT}/3-history.png")
     print("4 upload isolation, wrong company rejection, repull, save, DB persistence, reload and history ok")
 
-    # 5. excel download
+    # 5. excel download from the Download menu
+    page.click(".review-a .menu-b")
+    expect(page.locator(".review-a .menu-l")).to_be_visible()
     with page.expect_download(timeout=30000) as di:
-        page.locator("button[data-xl]").first.click()
+        page.click(".review-a [data-xl]")
     d = di.value
     d.save_as(f"{OUT}/{d.suggested_filename}")
+    expect(page.locator(".review-a .menu-l")).to_be_hidden()
     print("5 download ok:", d.suggested_filename)
+
+    # 5b. financials as PDF and as Excel, both with variance against the previous months
+    page.click("a[data-v=financials]")
+    expect(page.locator("#finRuleSum")).to_contain_text("change of")
+    page.click("#v-financials .menu-b")
+    with page.expect_download(timeout=60000) as di:
+        page.click("#v-financials [data-pdf]")
+    pdf = f"{OUT}/{di.value.suggested_filename}"
+    di.value.save_as(pdf)
+    assert pdf.endswith("-financials-2026-03-31.pdf"), pdf
+    from pypdf import PdfReader
+    text = "\n".join(pg.extract_text() for pg in PdfReader(pdf).pages)
+    for want in ["Lakeside Design LLC", "Financial statements", "Contents", "Profit and Loss", "Balance Sheet", "Change vs Feb", "Variance analysis", "Key metrics", "Page 1 of"]:
+        assert want in text, want
+    page.click("#v-financials .menu-b")
+    with page.expect_download(timeout=60000) as di:
+        page.click("#v-financials [data-fin]")
+    fx = f"{OUT}/{di.value.suggested_filename}"
+    di.value.save_as(fx)
+    import openpyxl
+    wb = openpyxl.load_workbook(fx)
+    assert "Variance" in wb.sheetnames, wb.sheetnames
+    heads = [c.value for c in wb["Profit and Loss"][5]]
+    assert "Change vs Feb 2026" in heads and "Change vs Jan 2026" in heads and "Total" in heads, heads
+    print("5b financials PDF and Excel with variance ok:", wb.sheetnames)
+
+    # 5c. statement balances on the Reconciliation tab become a finding and are saved per period
+    page.click("a[data-v=recon]")
+    inp = page.locator("#recon input[data-f=bal]").first
+    inp.fill("1,000.00")
+    inp.press("Tab")
+    expect(page.locator("#recon")).to_contain_text("statement difference")
+    expect(page.locator("#recon input[data-f=unc]").first).to_be_focused()
+    expect(page.locator("#tc-recon")).to_be_visible()
+    page.click("a[data-v=findings]")
+    page.select_option("#fCat", "recon")
+    expect(page.locator("#findings")).to_contain_text("Statement balance does not match the books")
+    page.select_option("#fCat", "all")
+    page.click("#saveBtn")
+    expect(page.locator("#msg")).to_contain_text("Review saved", timeout=10000)
+    sb = page.evaluate("""async () => (await fetch('/api/db',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'get',path:'clients/lakeside-design-llc/stmtbal/2026-03-31'})})).json()""")
+    assert sb["exists"] and any(v.get("bal") == 1000 for v in sb["data"]["items"].values()), sb
+    page.screenshot(path=f"{OUT}/5-recon.png", full_page=True)
+    print("5c statement balance, finding, save ok")
 
     # 6. custom ranges: invalid ranges make no calls; valid ones reach every API exactly.
     requests = []
@@ -175,11 +222,16 @@ with sync_playwright() as p:
     expect(page.locator("#financials")).to_contain_text("Mar 2026 (10–20)")
     expect(page.locator("#financials")).to_contain_text("Rent Expense")
     expect(page.locator("#finRule")).to_contain_text("Only one month")
+    page.click("#v-financials .menu-b")
     with page.expect_download(timeout=30000) as di:
-        page.locator("button[data-fin]").first.click()
+        page.click("#v-financials [data-fin]")
     di.value.save_as(f"{OUT}/{di.value.suggested_filename}")
+    page.click("#v-financials .menu-b")
+    with page.expect_download(timeout=30000) as di:
+        page.click("#v-financials [data-pdf]")
+    di.value.save_as(f"{OUT}/single-month-{di.value.suggested_filename}")
     page.click("a[data-v=recon]")
-    expect(page.locator("#recon")).to_contain_text("not available")
+    expect(page.locator("#recon")).to_contain_text("does not share reconciliation dates")
     # The fallback remains a real reconciliation summary upload, not inferred from GL.
     page.locator("#file").set_input_files({
         "name": "reconciliation-summary.csv", "mimeType": "text/csv",

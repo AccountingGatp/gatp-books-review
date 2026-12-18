@@ -371,6 +371,46 @@ h3.sec{border-top:1px solid var(--line);padding-top:14px}
   .flow li{font-size:12px}
   .brand small{display:none}
 }
+/* ===== v2 polish: menus, tab counts, toolbar, reconciliation ===== */
+.review-a{align-items:center}
+.menu{position:relative;display:inline-block}
+.menu-b svg:last-child{margin-left:-2px;transition:transform .15s}
+.menu-b[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.menu-l{position:absolute;top:calc(100% + 6px);left:0;z-index:40;min-width:300px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 12px 32px rgba(15,23,42,.16);padding:6px;display:grid;gap:2px}
+.menu.right .menu-l,.review-a .menu-l{left:auto;right:0}
+.menu-l button{display:grid;justify-items:start;gap:1px;text-align:left;border:0;border-radius:var(--r-s);min-height:0;padding:9px 12px;width:100%;font-weight:600}
+.menu-l button small{font-weight:400;font-size:12px;color:var(--grey)}
+.menu-l button:hover:not(:disabled),.menu-l button:focus-visible{background:var(--brand-soft);box-shadow:none}
+button[aria-busy=true]{cursor:progress;opacity:.6}
+nav.tabs a{display:inline-flex;align-items:center;gap:6px}
+.tc{font-size:11px;font-weight:700;line-height:1;padding:3px 7px;border-radius:999px;background:var(--soft);color:var(--grey)}
+.tc.hot{background:var(--red-soft);color:var(--red)}
+nav.tabs a.on .tc{background:var(--brand-soft);color:var(--brand)}
+nav.tabs a.on .tc.hot{background:var(--red-soft);color:var(--red)}
+.fbar{gap:10px 12px;margin-bottom:10px}
+.fbar-a{margin-left:auto;display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+details.rule{margin:0 0 8px;background:var(--bg)}
+details.rule summary .note-s{font-weight:400;margin-left:4px}
+.rule-g{display:flex;flex-wrap:wrap;gap:10px 12px;padding:2px 0 14px}
+.rule-g .fld input{width:140px}
+.spark circle.hot{fill:var(--red)}
+.pill.ok{background:var(--green-soft);color:var(--green)}
+.pill.bad{background:var(--red-soft);color:var(--red)}
+.pill.warn{background:var(--amber-soft);color:var(--amber)}
+.rc{min-width:1080px}
+.rc td{vertical-align:middle}
+.rc td:first-child{padding-left:12px}
+.rc tr.hit td{background:var(--red-soft)}
+.rc tr.hit td:first-child{box-shadow:inset 4px 0 0 var(--red)}
+.rc input{font:inherit;font-size:14px;width:130px;text-align:right;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:var(--r-s);padding:6px 8px;min-height:36px;font-variant-numeric:tabular-nums}
+.rc input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 28%,transparent)}
+.rc td.dif{font-weight:700}.rc td.dif.bad{color:var(--red)}.rc td.dif.ok{color:var(--green)}
+.rc tr.grp td{background:var(--soft);font-weight:700;font-size:12px;color:var(--grey);padding:8px 12px}
+.agk .n.ok{color:var(--green)}
+.howto{margin:10px 0 0;padding:12px 14px;border-radius:var(--r-s);background:var(--brand-soft);color:var(--ink);font-size:13px}
+.howto b{color:var(--brand)}
+@media(max-width:600px){.fbar-a{margin-left:0;width:100%}.fbar-a>*{flex:1 1 auto}.menu-l{min-width:min(300px,calc(100vw - 40px))}.review-a .menu{flex:1 1 auto}.review-a .menu-b{width:100%}}
+@media print{.appbar,.band.top,.review-a,nav.tabs,.filters,.fbar,details,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -461,9 +501,12 @@ h3.sec{border-top:1px solid var(--line);padding-top:14px}
       <label class="fld">Reviewer<input id="reviewer" autocomplete="off" placeholder="Your name"></label>
     </div>
     <div class="review-a">
+      <div class="menu"><button type="button" class="menu-b" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>Download<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="menu-l" role="menu" hidden>
+        <button type="button" role="menuitem" data-pdf><b>Financials · PDF</b><small>Client-ready statements with variance, charts and metrics</small></button>
+        <button type="button" role="menuitem" data-fin><b>Financials · Excel</b><small>Statements by month with variance columns, variance sheet, GL</small></button>
+        <button type="button" role="menuitem" data-xl><b>Review workbook · Excel</b><small>Findings, client questions, aging, reconciliation, 1099s</small></button>
+      </div></div>
       <button id="saveBtn" type="button" class="pri" disabled>Save review</button>
-      <button type="button" data-xl>Download Excel</button>
-      <button type="button" data-fin>Download Financials</button>
     </div>
   </section>
 
@@ -496,11 +539,11 @@ h3.sec{border-top:1px solid var(--line);padding-top:14px}
 
   <div class="card sheet">
   <nav class="tabs" id="tabs">
-    <a href="#findings" data-v="findings">Findings</a>
-    <a href="#questions" data-v="questions">Client questions</a>
+    <a href="#findings" data-v="findings">Findings<span class="tc" id="tc-findings" hidden></span></a>
+    <a href="#questions" data-v="questions">Client questions<span class="tc" id="tc-questions" hidden></span></a>
     <a href="#financials" data-v="financials">Financials</a>
     <a href="#aging" data-v="aging">AR &amp; AP</a>
-    <a href="#recon" data-v="recon">Reconciliation</a>
+    <a href="#recon" data-v="recon">Reconciliation<span class="tc" id="tc-recon" hidden></span></a>
     <a href="#vendors" data-v="vendors">Vendors</a>
     <a href="#t99" data-v="t99">1099 prep</a>
     <a href="#class" data-v="class">Class</a>
@@ -510,7 +553,7 @@ h3.sec{border-top:1px solid var(--line);padding-top:14px}
 
   <section class="view" id="v-findings">
     <div class="filters">
-      <label class="fld">Area<select id="fCat"><option value="all">All areas</option><option value="coding">Coding</option><option value="bs">Balance sheet</option><option value="anom">Duplicates &amp; anomalies</option><option value="flux">Financials</option><option value="recon">Reconciliation</option></select></label>
+      <label class="fld">Area<select id="fCat"><option value="all">All areas</option><option value="coding">Coding</option><option value="bs">Balance sheet</option><option value="anom">Duplicates &amp; anomalies</option><option value="flux">Financials</option><option value="aging">AR &amp; AP</option><option value="recon">Reconciliation</option><option value="t99">1099 prep</option></select></label>
       <label class="fld">Severity<select id="fSev"><option value="all">All</option><option value="high">High</option><option value="med">Medium</option><option value="low">Low</option></select></label>
       <label class="fld">Status<select id="fSt"><option value="open">Open</option><option value="all">All</option><option value="client">Ask client</option><option value="fixed">Fixed</option><option value="ignored">Ignored</option></select></label>
       <label class="fld w">Search<input id="fQ" type="search" placeholder="Name, account, memo"></label>
@@ -533,20 +576,31 @@ h3.sec{border-top:1px solid var(--line);padding-top:14px}
     <div class="fbar" id="finBar" hidden>
       <div class="seg" role="group" aria-label="Statement"><button type="button" data-stmt="pl">Profit and Loss</button><button type="button" data-stmt="bs">Balance Sheet</button><button type="button" data-stmt="cf">Cash Flow</button></div>
       <label class="fld">Current month<select id="finMonth"></select></label>
-      <label class="fld">Highlight when<select data-set="fluxRule"><option value="and">Amount AND % both reach</option><option value="or">Amount OR % reaches</option><option value="amt">Amount reaches</option><option value="pct">% reaches</option></select></label>
-      <label class="fld" data-for="pl">Change of at least $<input type="number" min="0" step="250" data-set="fluxAmt"></label>
-      <label class="fld" data-for="pl">Change of at least %<input type="number" min="0" step="5" data-set="fluxPct"></label>
-      <label class="fld" data-for="bs">Change of at least $<input type="number" min="0" step="1000" data-set="bsAmt"></label>
-      <label class="fld" data-for="bs">Change of at least %<input type="number" min="0" step="5" data-set="bsPct"></label>
-      <button type="button" data-fin style="margin-left:auto">Download Financials</button>
-      <button type="button" data-xl>Download Excel</button>
-      <button type="button" id="copyStmt">Copy for Excel</button>
       <label class="fld">Show<select id="finShow"><option value="all">Full statement</option><option value="hit">Highlighted lines only</option></select></label>
+      <div class="fbar-a">
+        <button type="button" id="copyStmt">Copy for Excel</button>
+        <div class="menu right"><button type="button" class="menu-b" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>Download<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="menu-l" role="menu" hidden>
+        <button type="button" role="menuitem" data-pdf><b>Financials · PDF</b><small>Client-ready statements with variance, charts and metrics</small></button>
+        <button type="button" role="menuitem" data-fin><b>Financials · Excel</b><small>Statements by month with variance columns, variance sheet, GL</small></button>
+        <button type="button" role="menuitem" data-xl><b>Review workbook · Excel</b><small>Findings, client questions, aging, reconciliation, 1099s</small></button>
+      </div></div>
+      </div>
     </div>
+    <details class="opts rule" id="finRuleBox"><summary>Highlight rule <span class="note-s" id="finRuleSum"></span></summary>
+      <div class="rule-g">
+        <label class="fld">Highlight when<select data-set="fluxRule"><option value="and">Amount AND % both reach</option><option value="or">Amount OR % reaches</option><option value="amt">Amount reaches</option><option value="pct">% reaches</option></select></label>
+        <label class="fld" data-for="pl">Change of at least $<input type="number" min="0" step="250" data-set="fluxAmt"></label>
+        <label class="fld" data-for="pl">Change of at least %<input type="number" min="0" step="5" data-set="fluxPct"></label>
+        <label class="fld" data-for="bs">Change of at least $<input type="number" min="0" step="1000" data-set="bsAmt"></label>
+        <label class="fld" data-for="bs">Change of at least %<input type="number" min="0" step="5" data-set="bsPct"></label>
+      </div>
+    </details>
     <p class="note-s" id="finRule"></p>
     <details class="set" id="finPack"><summary>Financials download: what goes in it</summary>
-      <p class="note-s">Download Financials makes a client-ready workbook: Contents, Metrics (ratios by month), Charts, Profit and Loss and Balance Sheet by month (through the current month above), Cash Flow if loaded, an Uncategorized sheet listing every transaction in the accounts ticked below with the bank or credit card it came from and a Comment column for the client, the vendor list, and the general ledger.</p>
+      <p class="note-s"><b>PDF</b>: cover with the month's highlights and contents, charts, each statement for the current month with its change against the two months before (highlighted by the rule above), the statements month by month, a variance analysis page with room for explanations, key metrics and the reconciliation status.</p>
+      <p class="note-s"><b>Excel</b>: Contents, Metrics, Charts, Profit and Loss and Balance Sheet by month (through the current month above) with variance columns, Cash Flow if loaded, a Variance sheet, the reconciliation status, an Uncategorized sheet listing every transaction in the accounts ticked below with a Comment column for the client, the vendor list, and the general ledger.</p>
       <label class="row note-s"><input type="checkbox" id="incCf" checked style="width:20px;height:20px"> Include the Cash Flow statement</label>
+      <label class="row note-s"><input type="checkbox" id="incRec" checked style="width:20px;height:20px"> Include the bank and credit card reconciliation status (when a summary or statement balances are entered)</label>
       <label class="row note-s"><input type="checkbox" id="incVend" checked style="width:20px;height:20px"> Include the vendor list (payees and the accounts they are coded to)</label>
       <label class="row note-s"><input type="checkbox" id="incGL" checked style="width:20px;height:20px"> Include the general ledger (every line, grouped by account, with running balances)</label>
       <div id="uncatPick"></div>
@@ -565,6 +619,10 @@ h3.sec{border-top:1px solid var(--line);padding-top:14px}
   </section>
 
   <section class="view" id="v-recon">
+    <div class="filters">
+      <label class="btn sm">Upload reconciliation summary<input type="file" id="reconFile" accept=".csv,.xlsx,.xls,.txt"></label>
+      <button type="button" class="sm" id="copyRec">Copy for Excel</button>
+    </div>
     <div id="recon"></div>
   </section>
 
@@ -609,7 +667,7 @@ h3.sec{border-top:1px solid var(--line);padding-top:14px}
 
 <div class="gate" id="gate" hidden><form id="gateForm"><h2>Books review</h2><p class="note-s">Sign in with the team password.</p><label class="fld">Password<input type="password" id="gatePw" autocomplete="current-password" required></label><button class="pri" type="submit">Sign in</button><div class="msg err" id="gateMsg" role="alert"></div></form></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><span></span><button type="button" class="act" hidden></button><button type="button" class="x" aria-label="Close">×</button></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="xlsx.full.min.js" onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script id="engine">
 const Engine=(()=>{
 const DEF={cap:2500,largeMin:1000,largeX:5,staleDays:90,dupDays:3,roundMin:1000,payeeMin:100,recurMonths:3,t99Amt:0,agingAmt:1000,agingPct:25,fluxAmt:2500,fluxPct:25,marginPts:5,bsAmt:10000,bsPct:25,fluxRule:'and',ccDays:35,recLagDays:45};
@@ -746,7 +804,8 @@ const CHECKS={
  t99_w9:{t:'1099 vendor needs a W-9',cat:'t99',d:'Vendors paid at least the 1099 threshold by check or bank transfer, with no W-9 marked as received.',ask:true},
  rec_never:{t:'Bank or card account never reconciled',cat:'recon',d:'Bank or credit card accounts with a balance but no reconciliation on record.',ask:false},
  rec_behind:{t:'Reconciliation behind period end',cat:'recon',d:'Last reconciled statement ends before the period end (credit cards allow one statement cycle).',ask:false},
- rec_lag:{t:'Reconciled long after the statement',cat:'recon',d:'Reconciliation done well after the statement date.',ask:false}
+ rec_lag:{t:'Reconciled long after the statement',cat:'recon',d:'Reconciliation done well after the statement date.',ask:false},
+ rec_diff:{t:'Statement balance does not match the books',cat:'recon',d:'The book balance at period end should equal the statement ending balance plus uncleared items (as on the QuickBooks reconciliation report).',ask:true}
 };
 const ORDER=Object.keys(CHECKS);
 function fmtD(d){if(!d)return '';const x=new Date(d);return String(x.getUTCMonth()+1).padStart(2,'0')+'/'+String(x.getUTCDate()).padStart(2,'0')+'/'+x.getUTCFullYear()}
@@ -1196,20 +1255,47 @@ function runFinancials(R,S={}){
   if(P&&B&&P.basis&&B.basis&&P.basis!==B.basis)add({check:'basis',sev:'high',date:null,name:'',account:'Report basis',amount:null,detail:`The P&L is ${P.basis} basis and the Balance Sheet is ${B.basis} basis. Get both on accrual basis before relying on the comparison.`,key:'b'});
   return finalize(F);
 }
-function runRecon(RC,S={},ctx={}){
-  S={...DEF,...S};const F=[];const add=mkAdder(F);if(!RC)return F;
-  const B=ctx.bs;const pe=ctx.periodEnd||RC.rows.reduce((m,r)=>!m||r.stmt>m?r.stmt:m,null);const peS=fmtD(pe);
-  const bal=name=>{if(!B)return null;const k=nkey(name.split(':').pop());const r=B.rows.find(x=>!x.total&&nkey(x.name)===k);return r?r.vals[r.vals.length-1]:null};
-  for(const r of RC.rows){const cc=/credit/i.test(r.type);const late=days(pe,r.stmt);const tol=cc?S.ccDays:5;
-    if(late>tol){const bm=(pe.getUTCFullYear()-r.stmt.getUTCFullYear())*12+pe.getUTCMonth()-r.stmt.getUTCMonth();add({check:'rec_behind',sev:late>60?'high':'med',date:r.stmt,name:'',account:r.account,amount:bal(r.account),detail:`Reconciled only through ${fmtD(r.stmt)}: ${late} days${bm>0?` (${bm} statement${bm===1?'':'s'})`:''} short of the ${peS} period end.`,q:`Please share the ${r.account} statements after ${fmtD(r.stmt)} through ${peS} so we can complete the reconciliation.`,key:fmtD(r.stmt)})}
-    if(r.rec&&days(r.rec,r.stmt)>S.recLagDays)add({check:'rec_lag',sev:'low',date:r.rec,name:'',account:r.account,amount:null,detail:`Statement ending ${fmtD(r.stmt)} was reconciled on ${fmtD(r.rec)}, ${days(r.rec,r.stmt)} days later.`,key:fmtD(r.stmt)});
+// Balance sheet column for the period end: the last month at or before it (never a later month).
+function bsCol(B,pe){if(!B||!B.cols.length)return -1;if(!pe)return B.cols.length-1;const k=mkey(pe);let i=-1;B.cols.forEach((c,j)=>{if(c.key<=k)i=j});return i}
+const rkey=s=>nkey(String(s||'').split(':').pop());
+// Credit card when the summary says so, or (with no Type column) when the balance sheet or the name says so.
+function reconIsCard(type,name,bsType){if(/credit/i.test(type||''))return true;if(type&&/bank|check|saving|cash|money market/i.test(type))return false;if(bsType)return bsType==='cc';return classify(name)==='cc'}
+// Every bank and credit card account, with its book balance at the period end, the last reconciled
+// statement from the uploaded summary, and the reviewer's statement balance and uncleared items.
+//   ctx: {bs, model, periodEnd, stmt:{[accountKey]:{bal,unc}}}
+function reconAccounts(RC,S={},ctx={}){
+  S={...DEF,...S};const B=ctx.bs,M=ctx.model,pe=ctx.periodEnd||null,stmt=ctx.stmt||{};
+  const out=[],idx=new Map();
+  const put=(name,bsType,books,src)=>{const k=rkey(name);if(idx.has(k))return idx.get(k);const o={account:name,key:k,bsType,books,src,stmt:null,rec:null,rtype:''};idx.set(k,o);out.push(o);return o};
+  const ci=bsCol(B,pe);
+  if(B&&ci>=0){for(const r of B.rows){if(r.total)continue;const sec=bsSection(r);if(sec==='bank'||sec==='cc')put(r.name,sec,Math.round(r.vals[ci]*100)/100,'bs')}}
+  else if(M){for(const a of M.accts)if(a.type==='bank'||a.type==='cc')put(a.name,a.type,a.end,'gl')}
+  if(RC)for(const r of RC.rows){const o=idx.get(rkey(r.account))||put(r.account,null,null,'recon');if(!o.stmt||r.stmt>o.stmt){o.stmt=r.stmt;o.rec=r.rec;o.rtype=r.type||''}}
+  for(const o of out){
+    o.cc=reconIsCard(o.rtype,o.account,o.bsType);o.typeLabel=o.cc?'Credit card':'Bank';
+    o.late=o.stmt&&pe?days(pe,o.stmt):null;
+    if(o.stmt)o.status=o.late==null||o.late<=(o.cc?S.ccDays:5)?'current':'behind';
+    else o.status=!RC?'unknown':(o.books!=null&&Math.abs(o.books)>1?'never':'none');
+    const s=stmt[o.key]||{};o.stmtBal=typeof s.bal==='number'&&isFinite(s.bal)?s.bal:null;o.unc=typeof s.unc==='number'&&isFinite(s.unc)?s.unc:null;
+    o.adjusted=o.stmtBal==null?null:Math.round((o.stmtBal+(o.unc||0))*100)/100;
+    o.diff=o.adjusted==null||o.books==null?null:Math.round((o.books-o.adjusted)*100)/100;
+    o.ok=o.status==='current'&&(o.diff==null||Math.abs(o.diff)<0.005);
   }
-  if(B){const have=new Set(RC.rows.flatMap(r=>[nkey(r.account),nkey(r.account.split(':').pop())]));
-    for(const r of B.rows){if(r.total)continue;const sec=bsSection(r);if(sec!=='bank'&&sec!=='cc')continue;const cur=r.vals[r.vals.length-1];if(Math.abs(cur)<=1||have.has(nkey(r.name)))continue;
-      add({check:'rec_never',sev:'high',date:pe,name:'',account:r.name,amount:cur,detail:`${sec==='cc'?'Credit card':'Bank-type'} account with a ${fmtA(cur)} balance and no reconciliation on record.`,q:`Please share the statement for ${r.name} as of ${peS} (books show ${fmtA(cur)}), or confirm the account is closed.`,key:'never'})}}
+  const ord={never:0,behind:1,current:2,none:3,unknown:2};
+  return out.sort((a,b)=>(a.cc-b.cc)||(ord[a.status]-ord[b.status])||a.account.localeCompare(b.account));
+}
+function runRecon(RC,S={},ctx={}){
+  S={...DEF,...S};const F=[];const add=mkAdder(F);
+  const pe=ctx.periodEnd||(RC?RC.rows.reduce((m,r)=>!m||r.stmt>m?r.stmt:m,null):null);const peS=fmtD(pe);
+  for(const o of reconAccounts(RC,S,{...ctx,periodEnd:pe})){
+    if(o.status==='behind'){const bm=(pe.getUTCFullYear()-o.stmt.getUTCFullYear())*12+pe.getUTCMonth()-o.stmt.getUTCMonth();add({check:'rec_behind',sev:o.late>60?'high':'med',date:o.stmt,name:'',account:o.account,amount:o.books,detail:`Reconciled only through ${fmtD(o.stmt)}: ${o.late} days${bm>0?` (${bm} statement${bm===1?'':'s'})`:''} short of the ${peS} period end.`,q:`Please share the ${o.account} statements after ${fmtD(o.stmt)} through ${peS} so we can complete the reconciliation.`,key:fmtD(o.stmt)})}
+    if(o.rec&&o.stmt&&days(o.rec,o.stmt)>S.recLagDays)add({check:'rec_lag',sev:'low',date:o.rec,name:'',account:o.account,amount:null,detail:`Statement ending ${fmtD(o.stmt)} was reconciled on ${fmtD(o.rec)}, ${days(o.rec,o.stmt)} days later.`,key:fmtD(o.stmt)});
+    if(o.status==='never')add({check:'rec_never',sev:'high',date:pe,name:'',account:o.account,amount:o.books,detail:`${o.cc?'Credit card':'Bank-type'} account with a ${fmtA(o.books)} balance and no reconciliation on record.`,q:`Please share the statement for ${o.account} as of ${peS} (books show ${fmtA(o.books)}), or confirm the account is closed.`,key:'never'});
+    if(o.diff!=null&&Math.abs(o.diff)>=0.005)add({check:'rec_diff',sev:Math.abs(o.diff)>=100?'high':'med',date:pe,name:'',account:o.account,amount:o.diff,detail:`Books ${fmtA(o.books)} vs statement ${fmtA(o.stmtBal)}${o.unc?` plus uncleared ${fmtA(o.unc)} (${fmtA(o.adjusted)})`:''}: ${fmtA(Math.abs(o.diff))} ${o.diff>0?'more':'less'} in the books.`,q:`The ${o.account} balance in the books at ${peS} is ${fmtA(o.books)}, but the statement${o.unc?' plus uncleared items':''} comes to ${fmtA(o.adjusted)} (difference ${fmtA(o.diff)}). Can you send the ${peS} statement and tell us about any transactions missing from the books?`,key:'diff'});
+  }
   return finalize(F);
 }
-function reconStatus(RC,S={},ctx={}){S={...DEF,...S};if(!RC)return [];const pe=ctx.periodEnd;return RC.rows.map(r=>{const cc=/credit/i.test(r.type);const late=days(pe,r.stmt);return {...r,late,ok:late<=(cc?S.ccDays:5)}})}
+function reconStatus(RC,S={},ctx={}){S={...DEF,...S};if(!RC)return [];const pe=ctx.periodEnd;return RC.rows.map(r=>{const cc=reconIsCard(r.type,r.account,null);const late=days(pe,r.stmt);return {...r,late,ok:late<=(cc?S.ccDays:5)}})}
 // ---------- sample data: fictional client, QBO General Ledger layout ----------
 function sampleGrid(){
   const G={'Chase Checking 4417':'a','Undeposited Funds':'a','Accounts Receivable (A/R)':'a','Dental Equipment':'a','Accumulated Depreciation':'a','Payroll Clearing':'a','Accounts Payable (A/P)':'l','Amex Business Card':'l','Sales Tax Payable':'l','Opening Balance Equity':'e',"Owner's Draw":'e','Patient Revenue':'i','Uncategorized Income':'i','Dental Supplies':'x','Software & Subscriptions':'x','Office Supplies':'x','Rent Expense':'x','Utilities':'x','Telephone & Internet':'x','Payroll Expenses':'x','Insurance':'x','Meals':'x','Professional Fees':'x','Repairs & Maintenance':'x','Uncategorized Expense':'x','Ask My Accountant':'x'};
@@ -1273,7 +1359,7 @@ function sampleGrid(){
   rows.push([],['TOTAL'],[],['Accrual Basis  Friday, November 27, 2026  10:15 AM GMT+05:30']);
   return rows;
 }
-return {DEF,TYPES,TMAP,CHECKS,ORDER,reportRanges,validISO,csvGrid,payAccounts,computeMetrics,fmtM,uncatCandidates,ten99,run1099,t99Year,mlabel,parseAging,runAging,runCashflow,mergeGL,noClassLines,classSummary,vendorList,passRule,sliceRep,chg,parseAccountList,typeHints,typeFromList,detectKind,parseReport,parseRecon,encodeRecon,decodeRecon,runFinancials,runRecon,reconStatus,plFlags,bsGroup,bsSection,monthEnd,sortF,parseGrid,parseAmt,parseDate,classify,buildModel,runChecks,vendorCounts,sampleGrid,fmtD,fmtA,mkey,nname,hash};
+return {DEF,TYPES,TMAP,CHECKS,ORDER,reportRanges,validISO,csvGrid,payAccounts,computeMetrics,fmtM,uncatCandidates,ten99,run1099,t99Year,mlabel,parseAging,runAging,runCashflow,mergeGL,noClassLines,classSummary,vendorList,passRule,sliceRep,chg,parseAccountList,typeHints,typeFromList,detectKind,parseReport,parseRecon,encodeRecon,decodeRecon,runFinancials,runRecon,reconStatus,reconAccounts,bsCol,rkey,plFlags,bsGroup,bsSection,monthEnd,sortF,parseGrid,parseAmt,parseDate,classify,buildModel,runChecks,vendorCounts,sampleGrid,fmtD,fmtA,mkey,nname,hash};
 })();
 </script>
 <script id="export">
@@ -1369,9 +1455,7 @@ function build(ExcelJS,E,D){
       {style:(row,i)=>{const x=D.findings[i];const s=row.getCell(3);s.font={size:10,bold:true,color:{argb:x.sev==='High'?RED:x.sev==='Medium'?INK:GREY}};if(x.status!=='Open')for(let k=1;k<=10;k++)row.getCell(k).font={...row.getCell(k).font,color:{argb:GREY}}}})}
   if(D.questions.length){const q=wb.addWorksheet('Client questions',{properties:{tabColor:{argb:'FF6A4CE2'}}});title(q,'Client questions',`${D.questions.length} questions ready to send`);
     table(q,4,[{h:'No.',w:6,fmt:INT},{h:'Group',w:28,align:'left',wrap:true},{h:'Question',w:90,align:'left',wrap:true},{h:'Account',w:30,align:'left',wrap:true},{h:'Amount',w:15,fmt:NUM}],D.questions.map((x,i)=>[i+1,x.group,x.text,x.account,x.amount]),{filter:false})}
-  if(D.recon.length){const rw=wb.addWorksheet('Reconciliation',{properties:{tabColor:{argb:'FF008A17'}}});title(rw,'Reconciliation status',`Period end ${D.periodLabel}`);
-    table(rw,4,[{h:'Account',w:36,align:'left'},{h:'Type',w:22,align:'left'},{h:'Statement end',w:14,align:'left'},{h:'Reconciled on',w:14,align:'left'},{h:'Days behind',w:12,fmt:INT},{h:'Status',w:18,align:'left'},{h:'Balance per books',w:18,fmt:NUM}],D.recon.map(x=>[x.account,x.type,x.stmt,x.rec,x.late,x.status,x.balance]),
-      {style:(row,i)=>{const x=D.recon[i];const s=row.getCell(6);s.font={size:10,bold:true,color:{argb:x.ok?'FF008A17':RED}}}})}
+  if(D.recon&&D.recon.length)reconSheet(wb,D);
   if(D.vendors&&D.vendors.length){const v=wb.addWorksheet('Vendor list',{properties:{tabColor:{argb:'FF6A4CE2'}}});const multi=D.vendors.filter(x=>x.multi).length;title(v,'Vendor list',`${D.vendors.length} payees · ${multi} coded to more than one account (pink) · bank, credit card, A/R, A/P lines left out`);
     const rows=[],meta=[];for(const x of D.vendors)x.accts.forEach((a,i)=>{rows.push([i===0?x.name:'',a.account,a.label,a.n,a.amt,a.share,a.last?E.fmtD(a.last):'',i===0?(x.multi?x.accts.length+' accounts':''):'']);meta.push({multi:x.multi,first:i===0})});
     table(v,4,[{h:'Payee',w:34,align:'left',wrap:true},{h:'Account',w:44,align:'left',wrap:true},{h:'Account type',w:20,align:'left'},{h:'Transactions',w:13,fmt:INT},{h:'Amount',w:16,fmt:NUM},{h:'Share',w:9,fmt:'0%'},{h:'Last used',w:12,align:'left'},{h:'Flag',w:14,align:'left'}],rows,
@@ -1419,25 +1503,68 @@ function barsPNG(items){
     g.fillStyle='#111';g.textAlign='right';g.font='13px Arial';g.fillText((x.d>0?'+':'')+x.d.toLocaleString('en-US',{maximumFractionDigits:0})+(x.p==null?'  new':`  ${x.p>=0?'+':''}${Math.round(x.p*100)}%`),W-4,y+8)});
   return {b64:cv.toDataURL('image/png').split(',')[1],w:W,h:H};
 }
-function finStatement(wb,R,kind,D){
+const BRAND='FF2457D6',TOTH='FF374151';
+// Plain-language highlight rule, shared by the workbook and the PDF.
+function ruleText(S,kind){const amt=kind==='bs'?S.bsAmt:S.fluxAmt,pct=kind==='bs'?S.bsPct:S.fluxPct;const r=S.fluxRule||'and';
+  const a='$'+Number(amt).toLocaleString('en-US'),p=pct+'%';return r==='or'?`${a} or ${p}`:r==='amt'?a:r==='pct'?p:`${a} and ${p}`}
+function finStatement(wb,E,R,kind,D){
   const name=kind==='pl'?'Profit and Loss':kind==='cf'?'Cash Flow':'Balance Sheet';
   const ws=wb.addWorksheet(name,{properties:{tabColor:{argb:kind==='pl'?'FF257DE0':kind==='cf'?'FFF47230':'FF00B894'}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.3,footer:0.3}},headerFooter:{oddFooter:`&L${D.company} – ${name}&RPage &P of &N`}});
-  const C=R.cols,L=C.length-1;const tot=kind!=='bs';
+  const C=R.cols,L=C.length-1;const tot=kind!=='bs';const S=D.settings;
   ws.getCell('A1').value=D.company;ws.getCell('A1').font={bold:true,size:15};
   ws.getCell('A2').value=name;ws.getCell('A2').font={bold:true,size:12};
   ws.getCell('A3').value=kind==='bs'?`As of the dates shown, ${C[0].label} to ${C[L].label}`:`${C[0].label} to ${C[L].label}${R.basis?' · '+R.basis.replace(/^./,c=>c.toUpperCase())+' basis':''}`;ws.getCell('A3').font={size:10,color:{argb:GREY}};
-  const hr=5;const heads=['',...C.map(c=>c.label),...(tot?['Total']:[])];
-  const hrow=ws.getRow(hr);heads.forEach((h,i)=>{const c=hrow.getCell(i+1);c.value=h;c.font={bold:true,size:10,color:{argb:WHITE}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:INK}};c.alignment={horizontal:i?'right':'left',vertical:'middle'}});hrow.height=20;
-  ws.getColumn(1).width=50;for(let i=2;i<=heads.length;i++)ws.getColumn(i).width=C[i-2]?.partial?22:14;
-  const lastCol=heads.length,firstV=colL(2),lastV=colL(1+C.length);let r=hr+1;
+  // Variance: the current month against the month before and the month before that, as in the app.
+  const vh=L>=2?[`Change vs ${C[L-1].label}`,'%',`Change vs ${C[L-2].label}`,'%']:L>=1?[`Change vs ${C[L-1].label}`,'%']:[];
+  if(vh.length){ws.getCell('A4').value=`Variance: ${C[L].label} compared with the month${L>=2?'s':''} before. Pink rows: the change from ${C[L-1].label} reaches ${ruleText(S,kind)}; red figures reach the same rule.`;ws.getCell('A4').font={size:9,italic:true,color:{argb:GREY}}}
+  const hr=5;const heads=['',...C.map(c=>c.label),...(tot?['Total']:[]),...vh];
+  const nV=C.length,totCol=tot?2+nV:0,x0=2+nV+(tot?1:0),lastCol=heads.length;
+  const hrow=ws.getRow(hr);heads.forEach((h,i)=>{const c=hrow.getCell(i+1);c.value=h;c.font={bold:true,size:10,color:{argb:WHITE}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:i+1>=x0?BRAND:i+1===totCol?TOTH:INK}};c.alignment={horizontal:i?'right':'left',vertical:'middle',wrapText:true}});hrow.height=vh.length?30:20;
+  ws.getColumn(1).width=50;for(let i=2;i<=1+nV;i++)ws.getColumn(i).width=C[i-2]?.partial?22:14;if(tot)ws.getColumn(totCol).width=15;vh.forEach((_,k)=>ws.getColumn(x0+k).width=k%2?8:15);
+  const firstV=colL(2),lastV=colL(1+nV),cur=colL(1+nV),p1=colL(nV),p2=colL(nV-1);let r=hr+1;
   for(const l of R.lines||[]){const row=ws.getRow(r);const a=row.getCell(1);
     if(l.kind==='head'){a.value=l.name;a.font={bold:true,size:10};a.alignment={indent:l.depth};r++;continue}
     const rr=l.row,isTot=l.kind!=='acct';a.value=rr.name;a.alignment={indent:l.depth};a.font={size:10,bold:isTot};
-    rr.vals.forEach((v,i)=>{const c=row.getCell(2+i);c.value=Math.round(v*100)/100;c.numFmt=NUM;c.font={size:10,bold:isTot}});
-    if(tot){const c=row.getCell(lastCol);c.value={formula:`SUM(${firstV}${r}:${lastV}${r})`,result:Math.round(rr.vals.reduce((s2,v)=>s2+v,0)*100)/100};c.numFmt=NUM;c.font={size:10,bold:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:SOFT}}}
+    rr.vals.forEach((v,i)=>{const c=row.getCell(2+i);c.value=Math.round(v*100)/100;c.numFmt=NUM;c.font={size:10,bold:isTot||i===L}});
+    if(tot){const c=row.getCell(totCol);c.value={formula:`SUM(${firstV}${r}:${lastV}${r})`,result:Math.round(rr.vals.reduce((s2,v)=>s2+v,0)*100)/100};c.numFmt=NUM;c.font={size:10,bold:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:SOFT}}}
+    const c=E.chg(rr.vals,L,S,kind,C),flag=l.kind!=='total';
+    if(L>=1){row.getCell(x0).value={formula:`${cur}${r}-${p1}${r}`,result:c.d1};row.getCell(x0+1).value={formula:`IF(${p1}${r}=0,"",(${cur}${r}-${p1}${r})/ABS(${p1}${r}))`,result:c.p1==null?'':c.p1};
+      if(L>=2){row.getCell(x0+2).value={formula:`${cur}${r}-${p2}${r}`,result:c.d2};row.getCell(x0+3).value={formula:`IF(${p2}${r}=0,"",(${cur}${r}-${p2}${r})/ABS(${p2}${r}))`,result:c.p2==null?'':c.p2}}
+      for(let k=0;k<vh.length;k++){const cell=row.getCell(x0+k);cell.numFmt=k%2?PCT:NUM;const hit=flag&&(k<2?c.hit1:c.hit2);cell.font={size:10,bold:hit||isTot,color:{argb:hit?RED:k%2?GREY:INK}}}}
     if(isTot)for(let i=1;i<=lastCol;i++){row.getCell(i).border={top:{style:'thin',color:{argb:INK}},...(l.kind==='computed'?{bottom:{style:'double',color:{argb:INK}}}:{})}}
+    if(flag&&c.hit1){for(let i=1;i<=lastCol;i++){if(i!==totCol)row.getCell(i).fill={type:'pattern',pattern:'solid',fgColor:{argb:HIT}}}a.font={size:10,bold:true};a.border={...(a.border||{}),left:{style:'thick',color:{argb:RED}}}}
     r++}
   ws.views=[{state:'frozen',xSplit:1,ySplit:hr}];
+  return ws;
+}
+// Lines whose change crosses the highlight rule, for the Variance sheet and the PDF.
+function varianceLines(E,R,kind,S){if(!R||R.cols.length<2)return [];const C=R.cols,L=C.length-1;
+  return (R.lines||[]).filter(l=>l.row&&l.kind!=='total').map(l=>({l,c:E.chg(l.row.vals,L,S,kind,C)})).filter(x=>x.c.hit1||x.c.hit2).map(({l,c})=>({name:l.row.name,section:l.row.path.slice(-1)[0]||'',computed:l.kind==='computed',...c}))}
+function varianceSheet(wb,E,D){
+  const S=D.settings;const parts=[['pl','Profit and Loss',D.pl],['bs','Balance Sheet',D.bs],...(D.incCf?[['cf','Cash Flow',D.cf]]:[])].filter(x=>x[2]&&x[2].cols.length>=2);if(!parts.length)return null;
+  const ws=wb.addWorksheet('Variance',{properties:{tabColor:{argb:RED}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  ws.getCell('A1').value=`${D.company} – variance analysis`;ws.getCell('A1').font={bold:true,size:15};
+  ws.getCell('A2').value='Lines where the current month moved by more than the highlight rule. Please explain each change in the last column.';ws.getCell('A2').font={size:10,color:{argb:GREY}};
+  const cols=[['Account',40],['Section',22],['Two months before',15],['Previous month',15],['Current month',15],['Change vs previous',16],['%',8],['Change vs two months before',16],['%',8],['Explanation',46]];
+  cols.forEach(([,w],i)=>ws.getColumn(i+1).width=w);let r=4;
+  for(const [kind,label,R] of parts){const C=R.cols,L=C.length-1;const items=varianceLines(E,R,kind,S);
+    ws.getCell(`A${r}`).value=`${label}: ${C[L].label}`;ws.getCell(`A${r}`).font={bold:true,size:12};ws.getCell(`C${r}`).value=`Rule: change of ${ruleText(S,kind)}`;ws.getCell(`C${r}`).font={size:9,italic:true,color:{argb:GREY}};r++;
+    const h=ws.getRow(r);[cols[0][0],cols[1][0],L>=2?C[L-2].label:'',C[L-1].label,C[L].label,`Change vs ${C[L-1].label.slice(0,3)}`,'%',L>=2?`Change vs ${C[L-2].label.slice(0,3)}`:'','%','Explanation'].forEach((x,i)=>{const c=h.getCell(i+1);c.value=x;c.font={bold:true,size:10,color:{argb:WHITE}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:i>=5&&i<=8?BRAND:INK}};c.alignment={horizontal:i>=2&&i<=8?'right':'left',vertical:'middle',wrapText:true}});h.height=28;r++;
+    if(!items.length){ws.getCell(`A${r}`).value='No line crosses the highlight rule.';ws.getCell(`A${r}`).font={size:10,italic:true,color:{argb:GREY}};r+=2;continue}
+    for(const x of items){const row=ws.getRow(r);const v=[x.name,x.section,L>=2?x.m2:null,x.m1,x.cur,x.d1,x.p1,L>=2?x.d2:null,L>=2?x.p2:null,''];
+      v.forEach((val,i)=>{const c=row.getCell(i+1);c.value=val==null?null:typeof val==='number'?Math.round(val*(i===6||i===8?10000:100))/(i===6||i===8?10000:100):val;if(i>=2&&i<=8)c.numFmt=i===6||i===8?PCT:NUM;const hit=(i===5||i===6)&&x.hit1||(i===7||i===8)&&x.hit2;c.font={size:10,bold:i===0||hit,color:{argb:hit?RED:INK}};c.alignment={vertical:'top',wrapText:i===0||i===9};c.border={bottom:{style:'thin',color:{argb:LINE}}}});
+      const ec=row.getCell(10);ec.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF8DC'}};ec.border={bottom:{style:'thin',color:{argb:LINE}},left:{style:'thin',color:{argb:LINE}},right:{style:'thin',color:{argb:LINE}}};r++}
+    r++}
+  ws.views=[{state:'frozen',ySplit:3}];return ws;
+}
+function reconSheet(wb,D,title2){
+  const rows=D.recon||[];if(!rows.length)return null;
+  const ws=wb.addWorksheet(title2||'Reconciliation',{properties:{tabColor:{argb:'FF067647'}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  ws.getCell('A1').value=`${D.company||D.client||'Client'} – bank and credit card reconciliation`;ws.getCell('A1').font={bold:true,size:15};
+  ws.getCell('A2').value=`Period end ${D.periodLabel}. Books should equal the statement ending balance plus uncleared items. ${D.reconSource||''}`;ws.getCell('A2').font={size:10,color:{argb:GREY}};
+  table(ws,4,[{h:'Account',w:36,align:'left',wrap:true},{h:'Type',w:13,align:'left'},{h:'Last statement end',w:14,align:'left'},{h:'Reconciled on',w:14,align:'left'},{h:'Status',w:22,align:'left'},{h:'Balance per books',w:17,fmt:NUM},{h:'Statement balance',w:17,fmt:NUM},{h:'Uncleared items',w:15,fmt:NUM},{h:'Statement + uncleared',w:18,fmt:NUM},{h:'Difference',w:15,fmt:NUM}],
+    rows.map(x=>[x.account,x.type,x.stmt,x.rec,x.status,x.books,x.stmtBal,x.unc,x.adjusted,x.diff]),
+    {style:(row,i)=>{const x=rows[i];row.getCell(5).font={size:10,bold:true,color:{argb:x.ok?'FF067647':x.warn?RED:GREY}};if(x.diff!=null&&Math.abs(x.diff)>=0.005){const c=row.getCell(10);c.font={size:10,bold:true,color:{argb:RED}};for(let k=1;k<=10;k++)row.getCell(k).fill={type:'pattern',pattern:'solid',fgColor:{argb:HIT}}}}});
   return ws;
 }
 function buildFinancials(ExcelJS,E,D){
@@ -1450,9 +1577,13 @@ function buildFinancials(ExcelJS,E,D){
   let r=6;cv.getCell(`B${r}`).value='Contents';cv.getCell(`B${r}`).font={bold:true,size:12};r++;
   const add=(n,d)=>{cv.getCell(`B${r}`).value={text:n,hyperlink:`#'${n}'!A1`};cv.getCell(`B${r}`).font={size:11,color:{argb:'FF257DE0'},underline:true};cv.getCell(`C${r}`).value=d;cv.getCell(`C${r}`).font={size:10,color:{argb:GREY}};r++};
   if(D.metrics&&D.metrics.rows.length){add('Metrics','Profitability, cash, working capital and leverage ratios by month');if(D.metricCharts&&Object.keys(D.metricCharts).length)add('Charts','Trends in revenue, margins, cash, receivables and payables, and the largest expenses')}
-  if(D.pl)add('Profit and Loss','Income and expenses by month, with selected-range total');
-  if(D.bs)add('Balance Sheet','Assets, liabilities and equity at each month end');
-  if(D.cf&&D.incCf)add('Cash Flow','Cash from operating, investing and financing activities by month');
+  const vnote=R=>R&&R.cols.length>=2?`, and the change in ${R.cols[R.cols.length-1].label} against the previous month${R.cols.length>=3?'s':''}`:'';
+  if(D.pl)add('Profit and Loss','Income and expenses by month, with selected-range total'+vnote(D.pl));
+  if(D.bs)add('Balance Sheet','Assets, liabilities and equity at each month end'+vnote(D.bs));
+  if(D.cf&&D.incCf)add('Cash Flow','Cash from operating, investing and financing activities by month'+vnote(D.cf));
+  const hasVar=[D.pl,D.bs,D.incCf?D.cf:null].some(R=>R&&R.cols.length>=2);
+  if(hasVar)add('Variance','Lines that moved by more than the highlight rule, with room for an explanation');
+  if(D.recon&&D.recon.length)add('Reconciliation','Bank and credit card accounts: last reconciled statement, balance per books and any difference');
   if(D.uncat)add('Uncategorized',`${D.uncat.lines.length} transactions to be classified, with the bank or card each came from · please add a comment for each`);
   if(D.vendors&&D.vendors.length)add('Vendor list',`${D.vendors.length} payees and the accounts they are coded to`);
   if(D.gl&&D.gl.length)add('General Ledger',`${D.gl.length} lines, ${E.fmtD(D.glFrom)} to ${E.fmtD(D.glTo)}`);
@@ -1474,9 +1605,11 @@ function buildFinancials(ExcelJS,E,D){
     const ch=D.metricCharts||{};const list=[['trend','Revenue, gross profit and net income'],['margins','Gross margin and net margin'],['cash','Cash at period end and operating cash flow'],['wc','Accounts receivable and accounts payable'],['days','Days sales outstanding and days payables outstanding'],['topexp','Largest expenses, selected range (share of total spending)']].filter(([k])=>ch[k]);
     if(list.length){const cs=wb.addWorksheet('Charts',{properties:{tabColor:{argb:'FFF47230'}},pageSetup:{orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0}});cs.getCell('A1').value=`${D.company} – charts`;cs.getCell('A1').font={bold:true,size:15};cs.getCell('A2').value=`${C[0].label} to ${C[C.length-1].label}`;cs.getCell('A2').font={size:10,color:{argb:GREY}};
       let rr=4;for(const [k,t] of list){const im=ch[k];cs.getCell(`A${rr}`).value=t;cs.getCell(`A${rr}`).font={bold:true,size:12};const id=wb.addImage({base64:im.b64,extension:'png'});cs.addImage(id,{tl:{col:0,row:rr},ext:{width:im.w,height:im.h}});rr+=Math.ceil(im.h/20)+3}}}
-  if(D.pl)finStatement(wb,D.pl,'pl',D);
-  if(D.bs)finStatement(wb,D.bs,'bs',D);
-  if(D.cf&&D.incCf)finStatement(wb,D.cf,'cf',D);
+  if(D.pl)finStatement(wb,E,D.pl,'pl',D);
+  if(D.bs)finStatement(wb,E,D.bs,'bs',D);
+  if(D.cf&&D.incCf)finStatement(wb,E,D.cf,'cf',D);
+  if(hasVar)varianceSheet(wb,E,D);
+  if(D.recon&&D.recon.length)reconSheet(wb,D);
   if(D.uncat){const U=D.uncat;const ws=wb.addWorksheet('Uncategorized',{properties:{tabColor:{argb:RED}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
     ws.getCell('A1').value=`${D.company} – transactions to be classified`;ws.getCell('A1').font={bold:true,size:15};
     ws.getCell('A2').value=`${U.lines.length} transactions in: ${U.accounts.join('; ')||'no accounts selected'}. Please tell us what each one was for in the Comment column.`;ws.getCell('A2').font={size:10,color:{argb:GREY}};
@@ -1512,9 +1645,146 @@ function buildFinancials(ExcelJS,E,D){
     ws.views=[{state:'frozen',ySplit:hr}];}
   return wb;
 }
-return {build,buildFinancials,lineChartPNG,barsPNG,hbarPNG};
+return {build,buildFinancials,lineChartPNG,barsPNG,hbarPNG,ruleText,varianceLines};
 })();
 
+</script>
+<script id="pdf">
+const PdfExport=(()=>{
+// Client-ready financial statements as a PDF (jsPDF + autoTable). Pure: everything comes in through D.
+const INK=[15,23,42],GREY=[90,100,117],LINE=[227,232,240],SOFT=[242,245,249],BRAND=[36,87,214],RED=[217,45,32],HIT=[253,236,234],GREEN=[6,118,71],WHITE=[255,255,255],TOT=[55,65,81];
+const W=792,H=612,M=36,TOP=50,BOT=40;
+function build(jsPDF,E,X,D){
+  const doc=new jsPDF({orientation:'landscape',unit:'pt',format:'letter',compress:true});
+  doc.setProperties({title:`${D.company} – financial statements through ${D.periodLabel}`,author:'GATP Solutions',creator:'GATP Books Review'});
+  const auto=o=>typeof doc.autoTable==='function'?doc.autoTable(o):window.jspdfAutoTable.autoTable(doc,o);
+  const S=D.settings;
+  const cents=v=>v==null||!isFinite(v)?'':Math.abs(v)<0.005?'–':E.fmtA(v);
+  const whole=v=>{if(v==null||!isFinite(v))return '';if(Math.abs(v)<0.5)return '–';const s=Math.round(Math.abs(v)).toLocaleString('en-US');return v<0?'('+s+')':s};
+  const pct=p=>p==null||!isFinite(p)?'':(p>=0?'+':'-')+Math.round(Math.abs(p)*100).toLocaleString('en-US')+'%';
+  const pctN=(p,d)=>p==null&&d!=null&&Math.abs(d)>=0.005?'new':pct(p);
+  const span=C=>C.length>1?`${C[0].label} to ${C[C.length-1].label}`:C[0].label;
+  const titles={};let cur='';const sections=[];
+  const mark=()=>{titles[doc.getCurrentPageInfo().pageNumber]=cur};
+  const page=(t,sub)=>{doc.addPage();cur=t;mark();sections.push({t,p:doc.getCurrentPageInfo().pageNumber});return heading(t,sub,TOP+8)};
+  function heading(t,sub,y){doc.setFont('helvetica','bold');doc.setFontSize(16);doc.setTextColor(...INK);doc.text(t,M,y);let yy=y+6;
+    if(sub){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);const ls=doc.splitTextToSize(sub,W-2*M);doc.text(ls,M,y+16);yy=y+16+ls.length*11-6}
+    return yy+12}
+  const base={theme:'plain',margin:{top:TOP,left:M,right:M,bottom:BOT},styles:{font:'helvetica',fontSize:8,textColor:INK,cellPadding:{top:3,bottom:3,left:5,right:5},overflow:'linebreak',valign:'middle'},
+    headStyles:{fillColor:INK,textColor:WHITE,fontStyle:'bold',halign:'right',valign:'bottom'},didDrawPage:()=>mark()};
+  // A statement table. cols: [{label,get(row,c),hit?(c)=>bool,kind:'v'|'total'|'var'|'pct'}]
+  function stmtTable(R,kind,cols,y,opt={}){
+    const C=R.cols,L=C.length-1;const meta=[];const body=[];
+    for(const l of R.lines||[]){
+      if(l.kind==='head'){body.push([{content:l.name,colSpan:cols.length+1}]);meta.push({head:true,depth:l.depth});continue}
+      const r=l.row,c=L>=1?E.chg(r.vals,L,S,kind,C):{};const flag=l.kind!=='total';
+      body.push([r.name,...cols.map(k=>k.get(r,c))]);meta.push({depth:l.depth,tot:l.kind!=='acct',comp:l.kind==='computed',hit:flag&&!!c.hit1,c,flag});
+    }
+    auto({...base,startY:y,head:[['',...cols.map(k=>k.label)]],body,
+      styles:{...base.styles,fontSize:opt.fs||8},
+      columnStyles:{0:{cellWidth:opt.aw||230,halign:'left'}},
+      didParseCell:h=>{const i=h.column.index;
+        if(h.section==='head'){const k=cols[i-1];if(k&&(k.kind==='var'||k.kind==='pct'))h.cell.styles.fillColor=BRAND;else if(k&&k.kind==='total')h.cell.styles.fillColor=TOT;if(i===0)h.cell.styles.halign='left';return}
+        const m=meta[h.row.index];if(!m)return;
+        if(m.head){h.cell.styles.fontStyle='bold';h.cell.styles.textColor=GREY;h.cell.styles.cellPadding={top:7,bottom:2,left:5+m.depth*9,right:5};return}
+        h.cell.styles.halign=i===0?'left':'right';
+        if(i===0)h.cell.styles.cellPadding={top:3,bottom:3,left:5+m.depth*9,right:5};
+        if(m.tot)h.cell.styles.fontStyle='bold';
+        if(m.comp)h.cell.styles.fillColor=SOFT;
+        const k=cols[i-1];
+        if(k&&k.kind==='total'){h.cell.styles.fillColor=SOFT;h.cell.styles.fontStyle='bold'}
+        if(k&&k.cur)h.cell.styles.fontStyle='bold';
+        if(m.hit)h.cell.styles.fillColor=HIT;
+        if(k&&k.hit&&m.flag&&k.hit(m.c)){h.cell.styles.textColor=RED;h.cell.styles.fontStyle='bold'}
+        else if(k&&k.kind==='pct')h.cell.styles.textColor=GREY;
+        if(i===0&&m.hit)h.cell.styles.fontStyle='bold'},
+      didDrawCell:h=>{if(h.section!=='body')return;const m=meta[h.row.index];if(!m||m.head)return;
+        if(m.tot){doc.setDrawColor(...INK);doc.setLineWidth(.6);doc.line(h.cell.x,h.cell.y,h.cell.x+h.cell.width,h.cell.y)}
+        else{doc.setDrawColor(...LINE);doc.setLineWidth(.4);doc.line(h.cell.x,h.cell.y+h.cell.height,h.cell.x+h.cell.width,h.cell.y+h.cell.height)}
+        if(m.hit&&h.column.index===0){doc.setFillColor(...RED);doc.rect(h.cell.x,h.cell.y,2.5,h.cell.height,'F')}}});
+    return doc.lastAutoTable.finalY;
+  }
+  const NAME={pl:'Profit and Loss',bs:'Balance Sheet',cf:'Statement of Cash Flows'};
+  const stmts=[['pl',D.pl],['bs',D.bs],...(D.incCf?[['cf',D.cf]]:[])].filter(x=>x[1]);
+  // ---------- cover ----------
+  cur='Cover';mark();
+  doc.setFillColor(...BRAND);doc.rect(0,0,W,8,'F');doc.rect(M,72,4,78,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(28);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(D.company,W-2*M-20)[0],M+18,98);
+  doc.setFontSize(16);doc.setFont('helvetica','normal');doc.text('Financial statements',M+18,122);
+  doc.setFontSize(11);doc.setTextColor(...GREY);doc.text(`For the period ended ${D.periodLong}${D.basis?' · '+D.basis.replace(/^./,c=>c.toUpperCase())+' basis':''}`,M+18,142);
+  // highlight tiles for the current month
+  const Mx=D.metrics;let ty=184;
+  if(Mx&&Mx.rows.length){const MC=Mx.cols,ML=MC.length-1;const keys=['rev','gp','ni','cash','ocf','gm'];const tiles=keys.map(k=>Mx.rows.find(r=>r.key===k)).filter(r=>r&&r.vals[ML]!=null).slice(0,5);
+    if(tiles.length){doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...INK);doc.text(`Highlights, ${MC[ML].label}`,M,ty-12);
+      const gap=12,tw=(W-2*M-gap*(tiles.length-1))/tiles.length;
+      tiles.forEach((r,i)=>{const x=M+i*(tw+gap);doc.setDrawColor(...LINE);doc.setFillColor(...WHITE);doc.setLineWidth(.8);doc.roundedRect(x,ty,tw,70,6,6,'FD');
+        doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);doc.text(r.label,x+10,ty+16);
+        doc.setFont('helvetica','bold');doc.setFontSize(16);doc.setTextColor(...INK);doc.text(E.fmtM(r.vals[ML],r.fmt).replace('–','n/a'),x+10,ty+38);
+        const a=r.vals[ML],b=ML>=1?r.vals[ML-1]:null;if(a!=null&&b!=null){const d=a-b;const good=r.good?((d>0)===(r.good==='up')):null;doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...(Math.abs(d)<1e-9||good==null?GREY:good?GREEN:RED));
+          const t=r.fmt==='$'?(d>=0?'+':'-')+E.fmtA(Math.abs(d)):r.fmt==='%'?(d>=0?'+':'-')+Math.abs(d*100).toFixed(1)+' pts':(d>=0?'+':'-')+Math.abs(d).toFixed(1);doc.text(`${t} vs ${MC[ML-1].label}`,x+10,ty+56)}});
+      ty+=96}}
+  const contentsY=ty+6;
+  // ---------- charts ----------
+  const ch=D.metricCharts||{};const list=[['trend','Revenue, gross profit and net income'],['margins','Gross margin and net margin'],['cash','Cash at period end and operating cash flow'],['wc','Accounts receivable and accounts payable'],['days','Days sales outstanding and days payables outstanding'],['topexp','Largest expenses, selected range']].filter(([k])=>ch[k]);
+  for(let i=0;i<list.length;i+=4){const y0=page(i?'Charts (continued)':'Charts',i?'':(Mx?span(Mx.cols):''));
+    list.slice(i,i+4).forEach(([k,t],j)=>{const im=ch[k];const cw=(W-2*M-24)/2;let iw=cw,ih=cw*im.h/im.w;const maxH=(H-y0-BOT-40)/2-18;if(ih>maxH){ih=maxH;iw=ih*im.w/im.h}
+      const x=M+(j%2)*(cw+24),y=y0+Math.floor(j/2)*(maxH+34);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...INK);doc.text(t,x,y+4);
+      doc.setDrawColor(...LINE);doc.setLineWidth(.6);doc.rect(x,y+10,cw,ih+8);doc.addImage('data:image/png;base64,'+im.b64,'PNG',x+(cw-iw)/2,y+14,iw,ih)})}
+  // ---------- statements: current month with variance ----------
+  for(const [kind,R] of stmts){const C=R.cols,L=C.length-1,tot=kind!=='bs';const nm=NAME[kind];
+    if(L<1){const y=page(nm,`${C[0].label}${R.basis?' · '+R.basis+' basis':''}. Only one month is loaded, so there is no comparison.`);stmtTable(R,kind,[{label:C[0].label,get:r=>cents(r.vals[0]),cur:true}],y,{aw:330});continue}
+    const cols=[...(L>=2?[{label:C[L-2].label,get:r=>cents(r.vals[L-2])}]:[]),{label:C[L-1].label,get:r=>cents(r.vals[L-1])},{label:C[L].label,get:r=>cents(r.vals[L]),cur:true},
+      {label:`Change vs ${C[L-1].label.slice(0,3)}`,get:(r,c)=>cents(c.d1),kind:'var',hit:c=>c.hit1},{label:'%',get:(r,c)=>pctN(c.p1,c.d1),kind:'pct',hit:c=>c.hit1},
+      ...(L>=2?[{label:`Change vs ${C[L-2].label.slice(0,3)}`,get:(r,c)=>cents(c.d2),kind:'var',hit:c=>c.hit2},{label:'%',get:(r,c)=>pctN(c.p2,c.d2),kind:'pct',hit:c=>c.hit2}]:[]),
+      ...(tot?[{label:`${C[0].label.slice(0,3)}–${C[L].label.slice(0,3)} total`,get:r=>cents(r.vals.reduce((a,b)=>a+b,0)),kind:'total'}]:[])];
+    const y=page(nm,`${C[L].label} compared with ${C[L-1].label}${L>=2?' and '+C[L-2].label:''}${R.basis?' · '+R.basis+' basis':''}. Pink rows: the change from ${C[L-1].label} reaches ${X.ruleText(S,kind)}; red figures reach the same rule.${tot?' The total covers '+C[0].label+' to '+C[L].label+'.':''}`);
+    stmtTable(R,kind,cols,y,{aw:220});
+    // month by month, whole dollars, 12 months a page
+    if(C.length>3){for(let a=0;a<C.length;a+=12){const b=Math.min(C.length,a+12),last=b===C.length;
+      const mc=C.slice(a,b).map((c,j)=>({label:c.label.replace(/^(\w{3})\w*\s+(\d{4})/,'$1 $2'),get:r=>whole(r.vals[a+j]),cur:a+j===L}));
+      if(last&&tot)mc.push({label:'Total',get:r=>whole(r.vals.reduce((s2,v)=>s2+v,0)),kind:'total'});
+      const yy=page(`${nm} by month${a?' (continued)':''}`,`${C[a].label} to ${C[b-1].label}, whole dollars.`);stmtTable(R,kind,mc,yy,{aw:170,fs:7})}}}
+  // ---------- variance analysis ----------
+  const vparts=stmts.filter(([,R])=>R.cols.length>=2);
+  if(vparts.length){let y=page('Variance analysis','Lines where the current month moved by more than the highlight rule. Space is left for an explanation of each change.');
+    for(const [kind,R] of vparts){const C=R.cols,L=C.length-1;const items=X.varianceLines(E,R,kind,S);
+      if(y>H-BOT-70){doc.addPage();mark();y=TOP+10}
+      doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...INK);doc.text(`${NAME[kind]}: ${C[L].label}`,M,y);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);doc.text(`Rule: a change of ${X.ruleText(S,kind)}`,W-M,y,{align:'right'});y+=8;
+      if(!items.length){doc.setFontSize(9);doc.text('No line crosses the highlight rule.',M,y+12);y+=34;continue}
+      auto({...base,startY:y,head:[['Account','Section',C[L-1].label,C[L].label,'Change','%','Explanation']],body:items.map(x=>[x.name,x.section,cents(x.m1),cents(x.cur),cents(x.d1),pctN(x.p1,x.d1),'']),
+        columnStyles:{0:{cellWidth:170,halign:'left'},1:{cellWidth:110,halign:'left'},2:{halign:'right',cellWidth:70},3:{halign:'right',cellWidth:70,fontStyle:'bold'},4:{halign:'right',cellWidth:70},5:{halign:'right',cellWidth:40},6:{cellWidth:'auto',minCellHeight:22}},
+        didParseCell:h=>{if(h.section==='head'){if(h.column.index<2||h.column.index===6)h.cell.styles.halign='left';return}const x=items[h.row.index];if((h.column.index===4||h.column.index===5)&&x.hit1){h.cell.styles.textColor=RED;h.cell.styles.fontStyle='bold'}},
+        didDrawCell:h=>{if(h.section!=='body')return;doc.setDrawColor(...LINE);doc.setLineWidth(.4);doc.line(h.cell.x,h.cell.y+h.cell.height,h.cell.x+h.cell.width,h.cell.y+h.cell.height);if(h.column.index===6){doc.setDrawColor(...LINE);doc.line(h.cell.x+4,h.cell.y+h.cell.height-5,h.cell.x+h.cell.width-4,h.cell.y+h.cell.height-5)}}});
+      y=doc.lastAutoTable.finalY+22}}
+  // ---------- metrics ----------
+  if(Mx&&Mx.rows.length){const C=Mx.cols,a=Math.max(0,C.length-12),cs=C.slice(a);
+    const y=page('Key metrics',`${span(cs)}. Ratios use each month's own figures.`);const body=[],meta=[];let g='';
+    for(const r of Mx.rows){if(r.grp!==g){g=r.grp;body.push([{content:g,colSpan:cs.length+1}]);meta.push({g:true})}body.push([r.label,...r.vals.slice(a).map(v=>E.fmtM(v,r.fmt).replace(' days','d').replace(' mo','').replace('×','x'))]);meta.push({})}
+    auto({...base,startY:y,head:[['',...cs.map(c=>c.label.replace(/^(\w{3})\w*\s+(\d{4})/,'$1 $2'))]],body,styles:{...base.styles,fontSize:7.5},columnStyles:{0:{cellWidth:170,halign:'left'}},
+      didParseCell:h=>{if(h.section==='head'){if(h.column.index===0)h.cell.styles.halign='left';return}const m=meta[h.row.index];if(m&&m.g){h.cell.styles.fontStyle='bold';h.cell.styles.textColor=GREY;h.cell.styles.cellPadding={top:7,bottom:2,left:5,right:5};return}h.cell.styles.halign=h.column.index?'right':'left';if(h.column.index===cs.length)h.cell.styles.fontStyle='bold'},
+      didDrawCell:h=>{if(h.section!=='body'||meta[h.row.index].g)return;doc.setDrawColor(...LINE);doc.setLineWidth(.4);doc.line(h.cell.x,h.cell.y+h.cell.height,h.cell.x+h.cell.width,h.cell.y+h.cell.height)}});
+    const notes=Mx.rows.filter(r=>r.note);if(notes.length){let yy=doc.lastAutoTable.finalY+14;if(yy>H-BOT-notes.length*10){doc.addPage();mark();yy=TOP+10}doc.setFontSize(7.5);doc.setTextColor(...GREY);for(const r of notes){doc.text(`${r.label}: ${r.note}.`,M,yy);yy+=10}}}
+  // ---------- reconciliation ----------
+  if(D.recon&&D.recon.length){const y=page('Bank and credit card reconciliation',`Period end ${D.periodLabel}. The balance per books should equal the statement ending balance plus uncleared items. ${D.reconSource||''}`);
+    const rows=D.recon;
+    auto({...base,startY:y,head:[['Account','Type','Last statement','Reconciled on','Status','Per books','Statement','Uncleared','Difference']],body:rows.map(x=>[x.account,x.type,x.stmt,x.rec,x.status,cents(x.books),x.stmtBal==null?'':cents(x.stmtBal),x.unc==null?'':cents(x.unc),x.diff==null?'':cents(x.diff)]),
+      columnStyles:{0:{cellWidth:190,halign:'left'},1:{halign:'left'},2:{halign:'left'},3:{halign:'left'},4:{halign:'left',cellWidth:100}},
+      didParseCell:h=>{if(h.section==='head'){if(h.column.index<5)h.cell.styles.halign='left';return}const x=rows[h.row.index];if(h.column.index>=5)h.cell.styles.halign='right';
+        if(h.column.index===4){h.cell.styles.fontStyle='bold';h.cell.styles.textColor=x.ok?GREEN:x.warn?RED:GREY}
+        if(x.diff!=null&&Math.abs(x.diff)>=0.005){h.cell.styles.fillColor=HIT;if(h.column.index===8){h.cell.styles.textColor=RED;h.cell.styles.fontStyle='bold'}}},
+      didDrawCell:h=>{if(h.section!=='body')return;doc.setDrawColor(...LINE);doc.setLineWidth(.4);doc.line(h.cell.x,h.cell.y+h.cell.height,h.cell.x+h.cell.width,h.cell.y+h.cell.height)}})}
+  // ---------- contents on the cover, then headers and footers ----------
+  const N=doc.getNumberOfPages();
+  doc.setPage(1);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...INK);doc.text('Contents',M,contentsY);let cy=contentsY+18;
+  const seen=new Set();for(const s of sections){if(/\(continued\)$/.test(s.t)||seen.has(s.t))continue;seen.add(s.t);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...INK);doc.text(s.t,M,cy);doc.setTextColor(...GREY);doc.text(String(s.p),M+330,cy,{align:'right'});doc.setDrawColor(...LINE);doc.setLineDashPattern([1,2],0);doc.line(M+doc.getTextWidth(s.t)+6,cy-3,M+330-doc.getTextWidth(String(s.p))-6,cy-3);doc.setLineDashPattern([],0);doc.link(M,cy-10,330,14,{pageNumber:s.p});cy+=16}
+  const stamp=new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+  for(let p=1;p<=N;p++){doc.setPage(p);
+    if(p>1){doc.setFillColor(...BRAND);doc.rect(0,0,W,4,'F');doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...GREY);doc.text(D.company,M,24);doc.setFont('helvetica','normal');doc.text(`${titles[p]||''} · through ${D.periodLabel}`,W-M,24,{align:'right'});doc.setDrawColor(...LINE);doc.setLineWidth(.5);doc.line(M,31,W-M,31)}
+    doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...GREY);doc.text(`Prepared by GATP Solutions on ${stamp}. Unaudited; for management use.`,M,H-18);doc.text(`Page ${p} of ${N}`,W-M,H-18,{align:'right'})}
+  return doc;
+}
+return {build};
+})();
 </script>
 <script>
 {
@@ -1527,11 +1797,12 @@ const NEEDS={coding:'gl',bs:'gl',anom:'gl',flux:'fin',aging:'aging',recon:'recon
 const KINDS={gl:'General ledger',pl:'Profit and Loss by month',bs:'Balance Sheet by month',cf:'Cash flow by month',ar_aging:'A/R Aging Summary',ap_aging:'A/P Aging Summary',recon:'Reconciliation summary',coa:'Account list'};
 const HOW={gl:'One or several GL exports (they are merged); add the Class column to check classes',cf:'Statement of Cash Flows, columns by Months',ar_aging:'As of the period end',ap_aging:'As of the period end',pl:'columns by Months, accrual basis',bs:'columns by Months, accrual basis',recon:'Accounting → Reconcile → Summary; CSV or Excel with Account, Type, Statement ending date and Reconciled on',coa:'Chart of accounts, Run report (gives exact account types)'};
 const ST={open:'Open',client:'Ask client',fixed:'Fixed in books',ignored:'Ignore (OK as is)'};
-const QGROUPS=[['Transactions we need details on',['uncat','misc','xfer','personal','capx','payee','negexp','vendor','dup','large','round','future']],['Month-over-month changes',['flux_pl','flux_missing','flux_new','flux_margin','flux_bs','bs_growth','bs_stale','bs_neg','bs_clear']],['Balances to confirm',['bankconf']],['Statements for reconciliation',['rec_behind','rec_never','rec_lag']],['Receivables and payables',['ar_old','ar_credit','ar_unapplied','ap_old','ap_credit','ap_unapplied','aging_share','stale_ar','credit_ar','stale_ap','credit_ap']],['Cash flow',['cf_ocf']],['Recurring payments',['recur']],['W-9 forms for 1099s',['t99_w9']],['Other items',['neg','ufunds','clearing','liabgrow','basis','bs_tie','bs_ni','bs_dep','cf_tie','cf_ni','aging_tie','noclass']]];
+const QGROUPS=[['Transactions we need details on',['uncat','misc','xfer','personal','capx','payee','negexp','vendor','dup','large','round','future']],['Month-over-month changes',['flux_pl','flux_missing','flux_new','flux_margin','flux_bs','bs_growth','bs_stale','bs_neg','bs_clear']],['Balances to confirm',['bankconf']],['Statements for reconciliation',['rec_diff','rec_behind','rec_never','rec_lag']],['Receivables and payables',['ar_old','ar_credit','ar_unapplied','ap_old','ap_credit','ap_unapplied','aging_share','stale_ar','credit_ar','stale_ap','credit_ap']],['Cash flow',['cf_ocf']],['Recurring payments',['recur']],['W-9 forms for 1099s',['t99_w9']],['Other items',['neg','ufunds','clearing','liabgrow','basis','bs_tie','bs_ni','bs_dep','cf_tie','cf_ni','aging_tie','noclass']]];
 const blankReports=()=>({gl:null,pl:null,bs:null,cf:null,ar_aging:null,ap_aging:null,recon:null,coa:null});
 let st={rep:blankReports(),files:{},company:'',model:null,findings:[],status:{},note:{},qtext:{},overrides:{},settings:{...E.DEF},hist:null,histReviews:[],sample:false,expanded:{},filter:{cat:'all',sev:'all',st:'open',q:''},onlyFlag:true,glParts:[],t99:{},t99Show:'need',agSort:'total',agOnly:false,ncScope:'pl',ncQ:'',vQ:'',vShow:'all',finStmt:'pl',finKey:null,finShow:'all',finOpen:null};
 let db=null,dl=null;
-st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.loadingFiles=false;st.saving=false;
+st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.loadingFiles=false;st.saving=false;st.stmtBal={};
+const hasStmt=()=>Object.values(st.stmtBal||{}).some(x=>x&&(x.bal!=null||x.unc!=null));
 const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
 const ckey=s=>String(s||'').toLowerCase().replace(/\b(llc|inc|pllc|ltd|corp|co)\b/g,'').replace(/[^a-z0-9]+/g,'');
 function msg(t,err){const m=$('#msg');m.textContent=t||'';m.className='msg'+(err?' err':'')}
@@ -1541,7 +1812,7 @@ function peDate(){const v=$('#pe').value;if(!v)return null;const [y,m,d]=v.split
 function isoD(d){return d?d.toISOString().slice(0,10):''}
 function hasAny(){const r=st.rep;return Object.values(r).some(Boolean)}
 function renderKinds(){$('#kinds').innerHTML=Object.keys(KINDS).map(k=>`<li class="${st.rep[k]?'ok':''}"><b>${KINDS[k]}</b><span>${st.rep[k]?esc(st.files[k]):esc(HOW[k])}</span></li>`).join('')}
-function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};st.finKey=null;st.finOpen=null;$('#client').value='';$('#pe').value='';updateReviewControls()}
+function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};st.finKey=null;st.finOpen=null;st.stmtBal={};$('#client').value='';$('#pe').value='';updateReviewControls()}
 // add one parsed report; returns a message
 function addReport(kind,grid,label,isSample){
   let obj;
@@ -1586,7 +1857,7 @@ function recompute(){
   if(st.model)F=F.concat(E.runChecks(st.model,st.settings,st.hist),E.run1099(st.model,st.settings,st.t99));
   const fr=finReps();
   if(r.pl||r.bs)F=F.concat(E.runFinancials(fr,st.settings));
-  if(r.recon)F=F.concat(E.runRecon(r.recon,st.settings,{bs:r.bs,periodEnd:pe}));
+  if(r.recon||hasStmt())F=F.concat(E.runRecon(r.recon,st.settings,{bs:r.bs,model:st.model,periodEnd:pe,stmt:st.stmtBal}));
   if(fr.cf)F=F.concat(E.runCashflow(fr.cf,{bs:fr.bs,pl:fr.pl},st.settings));
   if(r.ar_aging||r.ap_aging)F=F.concat(E.runAging(r.ar_aging,r.ap_aging,st.settings,{bs:st.rep.bs}));
   st.findings=E.sortF(F);
@@ -1597,10 +1868,10 @@ function recompute(){
   render();
 }
 function render(){document.body.classList.add('has-data');renderKinds();renderTiles();renderFindings();renderQuestions();renderFinancials();renderMetrics();renderUncatPick();renderAging();renderRecon();renderVendors();render1099();renderClass();renderAccounts();renderHistory()}
-function srcLoaded(c){const n=NEEDS[c],r=st.rep;return n==='gl'?!!r.gl:n==='fin'?!!(r.pl||r.bs||r.cf):n==='aging'?!!(r.ar_aging||r.ap_aging):!!r.recon}
+function srcLoaded(c){const n=NEEDS[c],r=st.rep;return n==='gl'?!!r.gl:n==='fin'?!!(r.pl||r.bs||r.cf):n==='aging'?!!(r.ar_aging||r.ap_aging):!!r.recon||hasStmt()}
 function renderTiles(){
   const F=st.findings,open=c=>F.filter(f=>f.cat===c&&statusOf(f)==='open').length,tot=c=>F.filter(f=>f.cat===c).length,hi=c=>F.some(f=>f.cat===c&&f.sev==='high'&&statusOf(f)==='open');
-  const need={gl:'needs the general ledger',fin:'needs P&L / Balance Sheet / Cash flow',aging:'needs A/R or A/P aging',recon:'needs reconciliation summary'};
+  const need={gl:'needs the general ledger',fin:'needs P&L / Balance Sheet / Cash flow',aging:'needs A/R or A/P aging',recon:'needs the reconciliation summary or statement balances'};
   const q=F.filter(f=>statusOf(f)==='client').length;
   $('#tiles').innerHTML=Object.keys(CATS).map(c=>{const ok=srcLoaded(c);return `<button type="button" class="tile${st.filter.cat===c?' act':''}" data-cat="${c}"><span class="n${!ok?' dim':hi(c)?' hot':''}">${ok?open(c):'–'}</span><span class="l">${CATS[c]}</span><span class="s">${ok?`open of ${tot(c)} found`:need[NEEDS[c]]}</span></button>`}).join('')
    +`<a class="tile" href="#questions" style="color:inherit;text-decoration:none"><span class="n">${q}</span><span class="l">Client questions</span><span class="s">ready to send</span></a>`;
@@ -1610,6 +1881,9 @@ function renderTiles(){
   const done=F.filter(f=>statusOf(f)!=='open').length,pct=F.length?Math.round(done/F.length*100):0;
   if(hasAny())bits.push(`<span style="flex:1 1 240px">Reviewed ${done} of ${F.length} findings (${pct}%)<span class="prog"><i style="width:${pct}%"></i></span></span>`);
   $('#meta').innerHTML=bits.join('');
+  const tc=(id,n,hot)=>{const el=$('#tc-'+id);if(!el)return;el.hidden=!n;el.textContent=n;el.classList.toggle('hot',!!hot)};
+  const openAll=F.filter(f=>statusOf(f)==='open');tc('findings',openAll.length,openAll.some(f=>f.sev==='high'));tc('questions',q,false);
+  const ro=openAll.filter(f=>f.cat==='recon');tc('recon',ro.length,ro.some(f=>f.sev==='high'));
 }
 function rowHTML(f){
   const s=statusOf(f);let badge='';
@@ -1642,7 +1916,7 @@ function spark(vals,flag){
   const W=96,H=26,p=3;const mn=Math.min(...vals),mx=Math.max(...vals);const rg=mx-mn||1;
   const pts=vals.map((v,i)=>[p+(W-2*p)*(vals.length===1?0:i/(vals.length-1)),H-p-(H-2*p)*(v-mn)/rg]);
   const last=pts[pts.length-1];
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts.map(x=>x[0].toFixed(1)+','+x[1].toFixed(1)).join(' ')}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="${flag?'#e4002b':'currentColor'}"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts.map(x=>x[0].toFixed(1)+','+x[1].toFixed(1)).join(' ')}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" class="${flag?'hot':''}" fill="currentColor"/></svg>`;
 }
 function pctTxt(p){return p==null?'':(p>=0?'+':'')+Math.round(p*100)+'%'}
 function finKeys(){const s2=new Set();for(const R of [st.rep.pl,st.rep.bs,st.rep.cf])if(R)R.cols.forEach(c=>s2.add(c.key));return [...s2].sort()}
@@ -1684,6 +1958,7 @@ function barDetail(r,C,L){
 }
 function renderFinancials(){
   const el=$('#financials'),bar=$('#finBar');const FR=finReps();
+  $('#finRuleBox').hidden=!(FR.pl||FR.bs||FR.cf);
   if(!FR.pl&&!FR.bs&&!FR.cf){bar.hidden=true;$('#finRule').textContent='';el.innerHTML='<p class="empty">Upload the Profit and Loss and Balance Sheet with one column per month (QuickBooks: Display columns by Months) to see the full statements, charts and month-over-month highlights.</p>';return}
   bar.hidden=false;
   if(!FR[st.finStmt])st.finStmt=['pl','bs','cf'].find(k=>FR[k]);
@@ -1699,6 +1974,7 @@ function renderFinancials(){
     return;
   }
   const S={...E.DEF,...st.settings};const amt=kind==='bs'?S.bsAmt:S.fluxAmt,pct=kind==='bs'?S.bsPct:S.fluxPct;
+  $('#finRuleSum').textContent='· change of '+XlsxExport.ruleText(S,kind==='cf'?'pl':kind);
   $('#finRule').textContent=`Highlighted when the change from ${C[L-1].label} to ${C[L].label} is large: ${RULETXT[S.fluxRule]||RULETXT.and} ${S.fluxRule==='pct'?'':'$'+E.fmtA(amt).replace('.00','')}${S.fluxRule==='and'||S.fluxRule==='or'?' / ':''}${S.fluxRule==='amt'?'':pct+'%'}. ${L>=2?`The change from ${C[L-2].label} is shown alongside and marked by the same rule.`:''}${C.some(c=>c.partial)?' Partial months show the actual days in parentheses; P&L and cash flow comparisons involving a partial month are not highlighted.':''}`;
   const lines=R.lines||[];const info=new Map();for(const l of lines)if(l.row)info.set(l.row,E.chg(l.row.vals,L,S,kind,R.cols));
   const pick=re=>R.rows.find(r=>re.test(r.name));
@@ -1724,16 +2000,39 @@ function renderFinancials(){
   el.innerHTML=h;
   const fig=$('#trendFig');if(fig)drawTrend(fig,C,ser,L);
 }
+const REC_ST={current:['Current','ok'],behind:['Behind','bad'],never:['Never reconciled','bad'],none:['Not in summary','warn'],unknown:['Summary not uploaded','']};
+function reconRows(){const pe=periodEnd();return E.reconAccounts(st.rep.recon,st.settings,{bs:st.rep.bs,model:st.model,periodEnd:pe,stmt:st.stmtBal})}
+function reconStatusText(o){const [t]=REC_ST[o.status]||['',''];return o.status==='behind'?`Behind ${o.late} days`:o.status==='none'?'Not in summary (no balance)':t}
+function reconExport(){const rows=reconRows();return rows.map(o=>({account:o.account,type:o.typeLabel,stmt:E.fmtD(o.stmt),rec:E.fmtD(o.rec),status:reconStatusText(o)+(o.diff!=null&&Math.abs(o.diff)>=0.005?' · difference':''),ok:o.ok&&o.status==='current',warn:o.status==='behind'||o.status==='never'||(o.diff!=null&&Math.abs(o.diff)>=0.005),books:o.books,stmtBal:o.stmtBal,unc:o.unc,adjusted:o.adjusted,diff:o.diff}))}
+function reconSourceText(){return st.rep.recon?`Reconciliation dates from ${st.files.recon||'the uploaded summary'}.`:'No reconciliation summary was uploaded, so last-reconciled dates are not shown.'}
+const numIn=v=>v==null?'':(Math.round(v*100)/100).toFixed(2);
 function renderRecon(){
-  const el=$('#recon');const RC=st.rep.recon;
-  if(!RC){el.innerHTML='<p class="empty">Reconciliation status is not available from the QuickBooks API (including Client Overview → Banking Activity). Open Accounting → Reconcile → Summary in QuickBooks. Upload the account-level CSV or Excel file using Upload files above; include Account, Type, Statement ending date and Reconciled on. If no export is available, copy the summary rows to Excel with these headings. No reconciliation status is assumed without that report.</p>';return}
-  const pe=periodEnd();const rows=E.reconStatus(RC,st.settings,{periodEnd:pe});const B=st.rep.bs;
-  const source=st.reconDirty?'Uploaded — click Save review to save with this client and period.':st.reconSavedAt?'Saved for this client and period.':'Loaded reconciliation summary.';
-  const nk=s=>String(s||'').toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim();
-  const bal=a=>{if(!B)return null;const k=nk(a.split(':').pop());const r=B.rows.find(x=>!x.total&&nk(x.name)===k);return r?r.vals[r.vals.length-1]:null};
-  const never=st.findings.filter(f=>f.check==='rec_never');
-  el.innerHTML=`<p class="note-s"><b>${esc(source)}</b> ${esc(st.files.recon||'')}</p><p class="note-s">Period end ${E.fmtD(pe)}. Bank accounts are current when the last statement ends within 5 days of period end; credit cards within ${st.settings.ccDays} days (one statement cycle).</p><table class="stack ft"><thead><tr><th>Account</th><th>Type</th><th>Statement end</th><th>Reconciled on</th><th>Status</th><th class="r">Balance per books</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.ok?'':'flag'}"><td>${esc(r.account)}</td><td>${esc(r.type)}</td><td class="nw">${E.fmtD(r.stmt)}</td><td class="nw">${E.fmtD(r.rec)}</td><td class="${r.ok?'st-ok':'st-bad'}">${r.ok?'Current':`Behind ${r.late} days`}</td><td class="amt">${E.fmtA(bal(r.account))}</td></tr>`).join('')}${never.map(f=>`<tr class="flag"><td>${esc(f.account)}</td><td></td><td></td><td></td><td class="st-bad">Never reconciled</td><td class="amt">${E.fmtA(f.amount)}</td></tr>`).join('')}</tbody></table>${B?'':'<p class="note-s">Add the Balance Sheet to also find bank and card accounts that have never been reconciled.</p>'}`;
+  const el=$('#recon');const RC=st.rep.recon;const pe=periodEnd();
+  const rows=reconRows();
+  if(!rows.length){el.innerHTML=`<p class="empty">No bank or credit card accounts yet. Pull from QuickBooks or upload the Balance Sheet or general ledger, then upload the reconciliation summary (QuickBooks: Accounting → Reconcile → Summary).</p>`;return}
+  const B=st.rep.bs,src=B&&E.bsCol(B,pe)>=0?`Balance per books: Balance Sheet, ${esc(B.cols[E.bsCol(B,pe)].label)}.`:st.model?'Balance per books: general ledger ending balance.':'';
+  const cur=rows.filter(o=>o.status==='current').length,late=rows.filter(o=>o.status==='behind'||o.status==='never').length,dif=rows.filter(o=>o.diff!=null&&Math.abs(o.diff)>=0.005).length,entered=rows.filter(o=>o.stmtBal!=null).length;
+  const source=!RC?'':st.reconDirty?'Uploaded — click Save review to keep it with this client and period.':st.reconSavedAt?'Saved for this client and period.':'Loaded reconciliation summary.';
+  const row=o=>{const [lab,cls]=REC_ST[o.status]||['',''];const bad=o.diff!=null&&Math.abs(o.diff)>=0.005;const k=esc(o.key);
+    return `<tr class="${bad||o.status==='never'||o.status==='behind'?'hit':''}"><td><b>${esc(o.account)}</b>${o.src==='recon'?'<small>In the summary only (not on the balance sheet)</small>':''}</td><td>${o.typeLabel}</td><td class="nw">${E.fmtD(o.stmt)||'—'}</td><td class="nw">${E.fmtD(o.rec)||'—'}</td><td><span class="pill ${cls}">${esc(o.status==='behind'?`Behind ${o.late} days`:lab)}</span></td><td class="amt cur">${o.books==null?'—':E.fmtA(o.books)}</td>
+    <td class="r"><input inputmode="decimal" data-sb="${k}" data-f="bal" value="${numIn(o.stmtBal)}" placeholder="0.00" aria-label="Statement ending balance for ${esc(o.account)}"></td><td class="r"><input inputmode="decimal" data-sb="${k}" data-f="unc" value="${numIn(o.unc)}" placeholder="0.00" aria-label="Uncleared items for ${esc(o.account)}"></td>
+    <td class="amt">${o.adjusted==null?'':E.fmtA(o.adjusted)}</td><td class="amt dif ${o.diff==null?'':bad?'bad':'ok'}">${o.diff==null?'':bad?E.fmtA(o.diff):'✓ 0.00'}</td></tr>`};
+  const banks=rows.filter(o=>!o.cc),cards=rows.filter(o=>o.cc);
+  el.innerHTML=`<div class="agk"><div><span class="n">${rows.length}</span><span>bank and card accounts</span></div><div><span class="n${RC&&cur===rows.length?' ok':''}">${RC?cur:'–'}</span><span>${RC?'reconciled to the period end':'upload the summary to see dates'}</span></div><div><span class="n${late?' hot':''}">${RC?late:'–'}</span><span>behind or never reconciled</span></div><div><span class="n${dif?' hot':entered?' ok':''}">${entered?dif:'–'}</span><span>${entered?`statement difference${dif===1?'':'s'} (${entered} entered)`:'enter statement balances below'}</span></div></div>
+  <p class="note-s">${source?`<b>${esc(source)}</b> ${esc(st.files.recon||'')} · `:''}Period end ${E.fmtD(pe)}. ${src} Bank accounts are current when the last reconciled statement ends within 5 days of the period end; credit cards within ${st.settings.ccDays} days (one statement cycle).</p>
+  <div class="scroll"><table class="fs rc"><thead><tr><th>Account</th><th>Type</th><th>Last statement</th><th>Reconciled on</th><th>Status</th><th class="r">Balance per books</th><th class="r">Statement balance</th><th class="r">Uncleared items</th><th class="r">Statement + uncleared</th><th class="r">Difference</th></tr></thead><tbody>
+  ${banks.length?`<tr class="grp"><td colspan="10">Bank accounts</td></tr>${banks.map(row).join('')}`:''}${cards.length?`<tr class="grp"><td colspan="10">Credit cards (balance owed)</td></tr>${cards.map(row).join('')}`:''}</tbody></table></div>
+  <div class="howto"><b>How to check a reconciliation.</b> In QuickBooks open Reports → Reconciliation report for each account and statement ending ${E.fmtD(pe)}. Enter the <i>Statement ending balance</i> and the <i>Uncleared transactions</i> total from that report (deposits in transit plus, payments not yet cleared minus). Statement + uncleared should equal the balance per books; any difference becomes a finding and a client question. Entries are saved with the review for this period.</div>
+  ${RC?'':'<p class="note-s">QuickBooks does not share reconciliation dates through its API. Upload the Accounting → Reconcile → Summary export (Account, Type, Statement ending date, Reconciled on) to check that every account is reconciled to the period end.</p>'}`;
 }
+async function copyRecon(){const rows=reconExport();if(!rows.length){toast('No accounts to copy.','err');return}
+  const H=['Account','Type','Last statement','Reconciled on','Status','Balance per books','Statement balance','Uncleared items','Statement + uncleared','Difference'];
+  const nf="mso-number-format:'\\#\\,\\#\\#0\\.00\;\\(\\#\\,\\#\\#0\\.00\\)'";const td=(v,s2='')=>`<td style="font-family:Calibri;font-size:10pt;${s2}">${v}</td>`;const n=v=>v==null?'':Math.round(v*100)/100;
+  let h=`<table><tr>${td(`<b>${esc(st.company||'')} – reconciliation at ${E.fmtD(periodEnd())}</b>`,'font-size:14pt')}</tr><tr></tr><tr>${H.map((x,i)=>td(`<b>${x}</b>`,`background:#0f172a;color:#fff;${i>=5?'text-align:right':''}`)).join('')}</tr>`;
+  const plain=[H.join('\t')];
+  for(const x of rows){const bg=x.warn?'background:#fdecea;':'';h+=`<tr>${[x.account,x.type,x.stmt,x.rec,x.status].map(v=>td(esc(v),bg)).join('')}${[x.books,x.stmtBal,x.unc,x.adjusted,x.diff].map((v,i)=>td(n(v),bg+nf+';text-align:right;'+(i===4&&x.diff?'color:#d92d20;font-weight:bold':''))).join('')}</tr>`;plain.push([x.account,x.type,x.stmt,x.rec,x.status,n(x.books),n(x.stmtBal),n(x.unc),n(x.adjusted),n(x.diff)].join('\t'))}
+  h+='</table>';
+  try{if(window.ClipboardItem&&navigator.clipboard.write)await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([h],{type:'text/html'}),'text/plain':new Blob([plain.join('\n')],{type:'text/plain'})})]);else await navigator.clipboard.writeText(plain.join('\n'));toast('Reconciliation copied with formatting. Paste into Excel (Ctrl+V).','ok')}catch(e){toast('Copy was blocked by the browser. Try again.','err')}}
 function vendorsFiltered(){if(!st.model)return [];const q=st.vQ.toLowerCase();return E.vendorList(st.model).filter(v=>(st.vShow!=='multi'||v.multi)&&(!q||(v.name+' '+v.variants.join(' ')+' '+v.accts.map(a=>a.account).join(' ')).toLowerCase().includes(q)))}
 function renderVendors(){
   const el=$('#vendors');if(!st.model){$('#vNote').textContent='';el.innerHTML='<p class="empty">The vendor list is built from the general ledger. Upload a general ledger to see each payee and the accounts it is coded to.</p>';return}
@@ -1815,7 +2114,7 @@ function renderUncatPick(){const el=$('#uncatPick');if(!el)return;if(!st.model){
   el.innerHTML=`<p class="note-s"><b>Accounts in the Uncategorized sheet</b> (${sel.size} ticked). Suggested ones are listed first; search to add any other account.</p><div class="row"><label class="fld w">Add another account<input id="ucQ" type="search" value="${esc(st.ucQ||'')}" placeholder="Search accounts"></label><button type="button" id="ucReset">Use suggested</button></div>
   <ul class="ucl">${show.map(a=>`<li><label><input type="checkbox" data-uc="${esc(a.name)}"${sel.has(a.name)?' checked':''}> <span>${esc(a.name)}</span><small>${a.n} line${a.n===1?'':'s'} · balance ${E.fmtA(a.end)}${a.def?' · suggested':a.near?' · holding / clearing':''}</small></label></li>`).join('')||'<li class="note-s">No matching accounts.</li>'}</ul>`;
 }
-function metricCharts(Mx){const out={};if(!Mx)return out;const C=Mx.cols,L=C.length-1;const g=k=>{const r=Mx.rows.find(x=>x.key===k);return r?r.vals:null};const ser=(defs,o)=>{const s2=defs.map(([n,k,hex])=>{const v=g(k);return v?{name:n,vals:v,hex}:null}).filter(Boolean);return s2.length?XlsxExport.lineChartPNG(C,s2,L,{band:false,...o}):null};
+function metricCharts(Mx){const out={};if(!Mx||Mx.cols.length<2)return out;const C=Mx.cols,L=C.length-1;const g=k=>{const r=Mx.rows.find(x=>x.key===k);return r?r.vals:null};const ser=(defs,o)=>{const s2=defs.map(([n,k,hex])=>{const v=g(k);return v?{name:n,vals:v,hex}:null}).filter(Boolean);return s2.length?XlsxExport.lineChartPNG(C,s2,L,{band:false,...o}):null};
   try{const a=ser([['Revenue','rev','#257de0'],['Gross profit','gp','#f47230'],['Net income','ni','#00b894']]);if(a)out.trend=a;
     const b=ser([['Gross margin','gm','#257de0'],['Net margin','nm','#00b894']],{pct:true});if(b)out.margins=b;
     const c=ser([['Cash','cash','#257de0'],['Operating cash flow','ocf','#f47230']]);if(c)out.cash=c;
@@ -1831,23 +2130,42 @@ function renderMetrics(){const el=$('#metrics');if(!el)return;const Mx=E.compute
   <details class="set"><summary>All metrics by month</summary><div class="scroll"><table class="fs mtab"><thead><tr><th>Metric</th>${C.map(c=>`<th class="r">${esc(c.label.slice(0,3))}</th>`).join('')}</tr></thead><tbody>${(()=>{let g2='',h='';for(const r of Mx.rows){if(r.grp!==g2){g2=r.grp;h+=`<tr class="sh"><td colspan="${C.length+1}">${esc(g2)}</td></tr>`}h+=`<tr><td title="${esc(r.note||'')}">${esc(r.label)}${r.note?`<small>${esc(r.note)}</small>`:''}</td>${r.vals.map((v,i)=>`<td class="amt${i===L?' cur':''}">${esc(E.fmtM(v,r.fmt))}</td>`).join('')}</tr>`}return h})()}</tbody></table></div></details>`;
 }
 let finLast=null;
-async function buildFinXlsx(){
-  const ExcelJS=await loadExcelJS();const fr=finReps();const pe=periodEnd();
+// The date the statements run through: the end of the chosen "current month", never after the period end.
+function finThrough(fr){const pe=periodEnd();const R=fr.pl||fr.bs||fr.cf;if(!R)return pe;const c=R.cols[R.cols.length-1];const d=c.endDate?E.parseDate(c.endDate):E.monthEnd(c.key);return pe&&pe<d?pe:d}
+function finData(){
+  const fr=finReps();const through=finThrough(fr);
   let uncat=null;if(st.model){const acc=uncatSelected();const pay=E.payAccounts(st.model);uncat={accounts:acc,lines:st.model.txns.filter(t=>acc.includes(t.account)).map(t=>({...t,pay:pay(t)}))}}
-  const metrics=E.computeMetrics(fr);
-  const D={company:st.company||$('#client').value.trim()||'Client',periodLabel:E.fmtD(pe),basis:(fr.pl&&fr.pl.basis)||(fr.bs&&fr.bs.basis)||'',pl:fr.pl,bs:fr.bs,cf:fr.cf,incCf:$('#incCf').checked,uncat,metrics,metricCharts:metricCharts(metrics),vendors:st.model&&$('#incVend').checked?E.vendorList(st.model):null,gl:st.model&&$('#incGL').checked?st.model.txns:null,glAccts:st.model?st.model.accts:[],glFrom:st.model&&st.model.minDate,glTo:st.model&&st.model.maxDate};
+  const metrics=E.computeMetrics(fr);const rec=$('#incRec').checked&&(st.rep.recon||hasStmt())?reconExport():[];
+  return {company:st.company||$('#client').value.trim()||'Client',periodLabel:E.fmtD(through),periodIso:isoD(through)||'period',periodLong:through?through.toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}):'',settings:{...E.DEF,...st.settings},basis:(fr.pl&&fr.pl.basis)||(fr.bs&&fr.bs.basis)||'',pl:fr.pl,bs:fr.bs,cf:fr.cf,incCf:$('#incCf').checked,uncat,metrics,metricCharts:metricCharts(metrics),recon:rec,reconSource:reconSourceText(),vendors:st.model&&$('#incVend').checked?E.vendorList(st.model):null,gl:st.model&&$('#incGL').checked?st.model.txns:null,glAccts:st.model?st.model.accts:[],glFrom:st.model&&st.model.minDate,glTo:st.model&&st.model.maxDate};
+}
+async function buildFinXlsx(){
+  const ExcelJS=await loadExcelJS();const D=finData();
   if(!D.pl&&!D.bs&&!D.uncat)throw new Error('Load the P&L, Balance Sheet or general ledger first');
   const wb=XlsxExport.buildFinancials(ExcelJS,E,D);const buf=await wb.xlsx.writeBuffer();
-  return {buf,name:(slug(D.company)||'client')+'-financials-'+($('#pe').value||'period')+'.xlsx'};
+  return {buf,name:(slug(D.company)||'client')+'-financials-'+D.periodIso+'.xlsx'};
 }
 async function downloadFin(btn){
   if(!hasAny()){toast('Load reports first.','err');return}
   if(!dl){toast('File downloads are not available where the app is open now. Open it on its own page in a desktop browser, or copy the statement into Excel instead.','err',{label:'Copy statement for Excel',fn:copyStatement});return}
-  const old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Preparing…'}
-  toast('Preparing the financials workbook…');
-  try{finLast=await buildFinXlsx()}catch(e){toast('Could not build the financials: '+(e&&e.message||'unknown error'),'err');if(btn){btn.disabled=false;btn.textContent=old}return}
-  if(btn){btn.disabled=false;btn.textContent=old}
-  await saveXl(finLast);
+  busy(btn,true);toast('Preparing the financials workbook…');
+  try{finLast=await buildFinXlsx()}catch(e){toast('Could not build the financials: '+(e&&e.message||'unknown error'),'err');busy(btn,false);return}
+  busy(btn,false);await saveXl(finLast);
+}
+function busy(btn,on){if(!btn)return;btn.disabled=on;btn.setAttribute('aria-busy',String(on));const m=btn.closest('.menu');if(m){const b=m.querySelector('.menu-b');b.disabled=on;b.setAttribute('aria-busy',String(on))}}
+let pdfLoading=null;
+function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>res();sc.onerror=()=>{sc.remove();rej(new Error('could not load '+src))};document.head.appendChild(sc)})}
+function loadPDF(){const ready=()=>window.jspdf&&window.jspdf.jsPDF&&typeof window.jspdf.jsPDF.API.autoTable==='function';if(ready())return Promise.resolve(window.jspdf.jsPDF);if(pdfLoading)return pdfLoading;
+  pdfLoading=(async()=>{if(!(window.jspdf&&window.jspdf.jsPDF)){try{await loadScript('jspdf.umd.min.js')}catch(_){await loadScript('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js')}}
+    if(!ready()){try{await loadScript('jspdf.plugin.autotable.min.js')}catch(_){await loadScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js')}}
+    if(!(window.jspdf&&window.jspdf.jsPDF))throw new Error('PDF writer did not start');return window.jspdf.jsPDF})().catch(e=>{pdfLoading=null;throw e});return pdfLoading}
+async function buildPdf(){const jsPDF=await loadPDF();const D=finData();if(!D.pl&&!D.bs&&!D.cf)throw new Error('Load the Profit and Loss or Balance Sheet first');
+  const doc=PdfExport.build(jsPDF,E,XlsxExport,D);return {buf:doc.output('arraybuffer'),name:(slug(D.company)||'client')+'-financials-'+D.periodIso+'.pdf',type:'application/pdf',label:'PDF'}}
+async function downloadPdf(btn){
+  if(!hasAny()){toast('Load reports first.','err');return}
+  if(!dl){toast('File downloads are not available where the app is open now. Open it on its own page in a desktop browser.','err');return}
+  busy(btn,true);toast('Preparing the financial statements PDF…');let x;
+  try{x=await buildPdf()}catch(e){toast('Could not build the PDF: '+(e&&e.message||'unknown error'),'err');busy(btn,false);return}
+  busy(btn,false);await saveXl(x);
 }
 function renderClass(){const el=$('#classv');const M=st.model;
   if(!M){el.innerHTML='<p class="empty">Class checks use the general ledger. Upload a general ledger that includes the Class column.</p>';return}
@@ -1909,7 +2227,11 @@ async function readFiles(list){
   }finally{st.loadingFiles=false;updateReviewControls();qRender()}
 }
 $('#file').addEventListener('change',e=>{readFiles(e.target.files);e.target.value=''});
-const drop=$('#drop');['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||e.target===drop)drop.classList.remove('on')}));
+const drop=$('#drop');let dragN=0;const isFileDrag=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
+document.addEventListener('dragenter',e=>{if(!isFileDrag(e))return;e.preventDefault();dragN++;drop.classList.add('on')});
+document.addEventListener('dragover',e=>{if(isFileDrag(e))e.preventDefault()});
+document.addEventListener('dragleave',e=>{if(!isFileDrag(e))return;dragN=Math.max(0,dragN-1);if(!dragN)drop.classList.remove('on')});
+document.addEventListener('drop',e=>{e.preventDefault();dragN=0;drop.classList.remove('on')});
 document.addEventListener('drop',e=>{const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length)readFiles(fs)});
 $('#pe').addEventListener('change',()=>reviewContextChanged());
 $('#client').addEventListener('change',()=>reviewContextChanged());
@@ -1949,14 +2271,14 @@ async function buildXlsx(){
     const ExcelJS=await loadExcelJS();const fr=finReps();const S={...E.DEF,...st.settings};const pe=periodEnd();
     const sevT={high:'High',med:'Medium',low:'Low'};
     const counts=Object.keys(CATS).map(c=>{const F=st.findings.filter(f=>f.cat===c);const n=s=>F.filter(f=>statusOf(f)===s).length;return {area:CATS[c],loaded:srcLoaded(c),total:F.length,open:n('open'),client:n('client'),fixed:n('fixed'),ignored:n('ignored'),high:F.some(f=>f.sev==='high'&&statusOf(f)==='open')}});
-    const reconRows=st.rep.recon?[...E.reconStatus(st.rep.recon,S,{periodEnd:pe}).map(r=>{const k=String(r.account.split(':').pop()).toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim();const b=st.rep.bs&&st.rep.bs.rows.find(x=>!x.total&&x.name.toLowerCase().replace(/^\d{3,6}\s*/,'').replace(/[^a-z0-9]+/g,' ').trim()===k);return {account:r.account,type:r.type,stmt:E.fmtD(r.stmt),rec:E.fmtD(r.rec),late:Math.max(0,r.late),status:r.ok?'Current':`Behind ${r.late} days`,ok:r.ok,balance:b?b.vals[b.vals.length-1]:null}}),...st.findings.filter(f=>f.check==='rec_never').map(f=>({account:f.account,type:'',stmt:'',rec:'',late:null,status:'Never reconciled',ok:false,balance:f.amount}))]:[];
+    const recRows=st.rep.recon||hasStmt()?reconExport():[];
     const amtTxt=k=>(k==='bs'?S.bsAmt:S.fluxAmt).toLocaleString('en-US');
     const D={company:st.company||$('#client').value.trim(),client:$('#client').value.trim(),reviewer:$('#reviewer').value.trim(),periodLabel:E.fmtD(pe),settings:S,pl:fr.pl,bs:fr.bs,
       ruleText:`${RULETXT[S.fluxRule]||RULETXT.and} the limit against the previous month (P&L $${amtTxt('pl')} / ${S.fluxPct}%, Balance Sheet $${amtTxt('bs')} / ${S.bsPct}%)`,
       reports:Object.keys(KINDS).filter(k=>st.rep[k]).map(k=>({kind:KINDS[k],file:st.files[k]})),counts,
       findings:st.findings.map(f=>({area:CATS[f.cat],check:E.CHECKS[f.check].t,sev:sevT[f.sev],status:ST[statusOf(f)],date:E.fmtD(f.date),name:f.name||'',account:f.account||'',amount:f.amount??null,detail:f.detail,note:st.note[f.id]||''})),
       questions:qList().map(f=>({group:(QGROUPS.find(g=>g[1].includes(f.check))||['Other'])[0],text:qText(f),account:f.account||'',amount:f.amount??null})),
-      t99:st.model?E.ten99(st.model,st.settings,st.t99):null,cf:fr.cf,ar:st.rep.ar_aging,ap:st.rep.ap_aging,noclass:st.model&&st.model.hasClass?E.noClassLines(st.model,st.ncScope):[],ncScope:st.ncScope,recon:reconRows,vendors:st.model?E.vendorList(st.model):[],accounts:st.model?st.model.accts.map(a=>({name:a.name,label:a.label,src:SRC[a.src]||'',n:a.n,end:a.end})):[],charts:chartImages(fr)};
+      t99:st.model?E.ten99(st.model,st.settings,st.t99):null,cf:fr.cf,ar:st.rep.ar_aging,ap:st.rep.ap_aging,noclass:st.model&&st.model.hasClass?E.noClassLines(st.model,st.ncScope):[],ncScope:st.ncScope,recon:recRows,reconSource:reconSourceText(),vendors:st.model?E.vendorList(st.model):[],accounts:st.model?st.model.accts.map(a=>({name:a.name,label:a.label,src:SRC[a.src]||'',n:a.n,end:a.end})):[],charts:chartImages(fr)};
     const wb=XlsxExport.build(ExcelJS,E,D);const buf=await wb.xlsx.writeBuffer();
     return {buf,name:(slug(D.client||D.company)||'client')+'-review-'+($('#pe').value||'period')+'.xlsx'};
 }
@@ -1964,11 +2286,12 @@ function toast(text,kind,action){const t=$('#toast');t.className='toast'+(kind?'
 let lastXl=null;
 async function saveXl(x){
   toast('Confirm the save in the dialog that opens…');
-  try{await dl.save({filename:x.name,data:new Blob([x.buf])});toast('Excel workbook saved: '+x.name,'ok');msg('Excel workbook saved: '+x.name)}
+  const what=x.label==='PDF'?'PDF':'Excel workbook';
+  try{await dl.save({filename:x.name,data:new Blob([x.buf],x.type?{type:x.type}:{})});toast(what+' saved: '+x.name,'ok');msg(what+' saved: '+x.name)}
   catch(e){const c=e&&e.code;const again={label:'Try again',fn:()=>saveXl(x)};
     if(c==='declined')toast('Download cancelled.','',again);
     else if(c==='rate_limited')toast('A save dialog is already open, or saves were too quick. Wait a moment and try again.','err',again);
-    else if(c==='extension_not_enabled'||c==='rejected_extension')toast('Excel files cannot be saved in this view. Open the app in claude.ai in a desktop browser and try again.','err');
+    else if(c==='extension_not_enabled'||c==='rejected_extension')toast('These files cannot be saved in this view. Open the app in claude.ai in a desktop browser and try again.','err');
     else if(c==='host_unavailable')toast('This app cannot save files here (some mobile apps). Open the app in a browser or on a computer.','err');
     else toast('The download did not go through'+(c?` (${c})`:'')+(e&&e.message?': '+e.message:'')+'.','err',again);}
 }
@@ -1993,19 +2316,33 @@ async function copyStatement(){
 async function downloadExcel(btn){
   if(!hasAny()){toast('Load reports first.','err');return}
   if(!dl){toast('File downloads are not available where the app is open now. Open it on its own page in a desktop browser, or copy the statement into Excel instead.','err',{label:'Copy statement for Excel',fn:copyStatement});return}
-  const old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Preparing…'}
-  toast('Preparing the Excel workbook…');
-  try{lastXl=await buildXlsx()}catch(e){toast('Could not build the workbook: '+(e&&e.message||'unknown error'),'err');if(btn){btn.disabled=false;btn.textContent=old}return}
-  if(btn){btn.disabled=false;btn.textContent=old}
-  await saveXl(lastXl);
+  busy(btn,true);toast('Preparing the review workbook…');
+  try{lastXl=await buildXlsx()}catch(e){toast('Could not build the workbook: '+(e&&e.message||'unknown error'),'err');busy(btn,false);return}
+  busy(btn,false);await saveXl(lastXl);
 }
 document.querySelectorAll('[data-xl]').forEach(b=>b.addEventListener('click',()=>downloadExcel(b)));
 document.querySelectorAll('[data-fin]').forEach(b=>b.addEventListener('click',()=>downloadFin(b)));
+document.querySelectorAll('[data-pdf]').forEach(b=>b.addEventListener('click',()=>downloadPdf(b)));
 $('#finPack').addEventListener('change',e=>{const c=e.target.closest('[data-uc]');if(!c)return;const sel=new Set(uncatSelected());c.checked?sel.add(c.dataset.uc):sel.delete(c.dataset.uc);st.settings.uncatAccts=[...sel];renderUncatPick()});
 $('#finPack').addEventListener('input',e=>{if(e.target.id!=='ucQ')return;st.ucQ=e.target.value;const pos=e.target.selectionStart;renderUncatPick();const n=$('#ucQ');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}});
 $('#finPack').addEventListener('click',e=>{if(e.target.id==='ucReset'){delete st.settings.uncatAccts;st.ucQ='';renderUncatPick()}});
 $('#toast .x').addEventListener('click',()=>{$('#toast').hidden=true});
 $('#copyStmt').addEventListener('click',copyStatement);
+$('#copyRec').addEventListener('click',copyRecon);
+$('#reconFile').addEventListener('change',e=>{readFiles(e.target.files);e.target.value=''});
+$('#recon').addEventListener('change',e=>{const t=e.target.closest('input[data-sb]');if(!t)return;
+  const raw=t.value.trim(),v=raw===''?null:E.parseAmt(raw);if(raw!==''&&v==null){t.setCustomValidity('Enter an amount, e.g. 12,345.67 or (250.00)');t.reportValidity();return}t.setCustomValidity('');
+  const k=t.dataset.sb,o={...(st.stmtBal[k]||{})};o[t.dataset.f]=v==null?null:Math.round(v*100)/100;const row=reconRows().find(x=>x.key===k);if(row)o.account=row.account;
+  if(o.bal==null&&o.unc==null)delete st.stmtBal[k];else st.stmtBal[k]=o;st.stmtDirty=true;
+  // re-render after focus has moved on, then put focus back on the same field
+  st.stmtCtx=$('#client').value.trim()+'|'+$('#pe').value;
+  setTimeout(()=>{const a=document.activeElement,sel=a&&a.matches&&a.matches('#recon input[data-sb]')?`#recon input[data-sb="${CSS.escape(a.dataset.sb)}"][data-f="${a.dataset.f}"]`:null;recompute();if(sel){const n=document.querySelector(sel);if(n){n.focus();try{n.select()}catch(_){}}}},0)});
+$('#recon').addEventListener('keydown',e=>{const t=e.target.closest('input[data-sb]');if(t&&e.key==='Enter'){e.preventDefault();const all=[...document.querySelectorAll('#recon input[data-sb]')];const n=all[all.indexOf(t)+(e.shiftKey?-1:2)]||all[all.indexOf(t)+1];t.blur();if(n)setTimeout(()=>n.focus(),10)}});
+// download menus
+function closeMenus(except){document.querySelectorAll('.menu').forEach(m=>{if(m===except)return;m.querySelector('.menu-l').hidden=true;m.querySelector('.menu-b').setAttribute('aria-expanded','false')})}
+document.addEventListener('click',e=>{const b=e.target.closest('.menu-b');if(b){const m=b.closest('.menu'),l=m.querySelector('.menu-l'),open=l.hidden;closeMenus(m);l.hidden=!open;b.setAttribute('aria-expanded',String(open));if(open){const f=l.querySelector('button:not(:disabled)');if(f)f.focus()}return}if(!e.target.closest('.menu-l'))closeMenus();else if(e.target.closest('[role=menuitem]'))closeMenus()});
+document.addEventListener('keydown',e=>{const m=e.target.closest&&e.target.closest('.menu');if(!m)return;const items=[...m.querySelectorAll('[role=menuitem]')],i=items.indexOf(e.target);
+  if(e.key==='Escape'){closeMenus();m.querySelector('.menu-b').focus()}else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&i>=0){e.preventDefault();items[(i+(e.key==='ArrowDown'?1:items.length-1))%items.length].focus()}});
 $('#copyV').addEventListener('click',copyVendors);
 $('#agSort').addEventListener('change',e=>{st.agSort=e.target.value;renderAging()});
 $('#agOnly').addEventListener('change',e=>{st.agOnly=e.target.value==='flag';renderAging()});
@@ -2071,6 +2408,7 @@ async function restoreSavedRecon(){
 }
 async function reviewContextChanged(){
   const ctx=reconContext(),prev=st.reconBinding;
+  if(hasStmt()&&st.stmtCtx&&st.stmtCtx!==($('#client').value.trim()+'|'+$('#pe').value)){if(st.stmtDirty&&!window.confirm('Statement balances entered on the Reconciliation tab have not been saved. Clear them for the new client or period?')){const [c,p2]=st.stmtCtx.split('|');$('#client').value=c;$('#pe').value=p2;return}st.stmtBal={};st.stmtDirty=false}
   if(st.rep.recon&&prev&&!sameReconContext(ctx,prev)){
     if(st.reconDirty&&!window.confirm('The reconciliation has not been saved. Switch review period and remove it from the current view?')){
       $('#pe').value=prev.period;
@@ -2096,6 +2434,8 @@ async function loadHistory(){
     if(cd.settings){st.settings={...E.DEF,...cd.settings};setInputsFromSettings()}
     st.histReviews=r.docs.map(d=>{const x=d.data()||{};return {period:x.period||'',atLabel:x.at?new Date(x.at).toLocaleDateString('en-US'):'',reviewer:x.reviewer||'',kinds:x.kinds||'',total:x.total??'',open:x.open??'',client:x.client??'',fixed:x.fixed??'',ignored:x.ignored??''}});
     for(const [id,o] of Object.entries(st.hist.statuses))if(o&&o.q&&st.qtext[id]==null)st.qtext[id]=o.q;
+    const per=$('#pe').value;
+    if(E.validISO(per)){try{const sb=await withTimeout(db.doc('clients/'+key+'/stmtbal/'+per).get());if(request===historyRequest&&$('#pe').value===per&&sb.exists&&sb.data().items){st.stmtBal={...sb.data().items,...st.stmtBal};st.stmtCtx=name+'|'+per}}catch(_){}}
     recompute();
   }catch(e){if(request===historyRequest&&$('#client').value.trim()===name&&st.realm===realm){msg(e&&e.message?e.message:'Saved history could not be loaded.',true);renderHistory()}}
 }
@@ -2116,6 +2456,7 @@ $('#saveBtn').addEventListener('click',async()=>{
         const ent=Object.entries(counts);if(ent.length>1500){ent.sort((a,b)=>Object.values(b[1]).reduce((s,x)=>s+x,0)-Object.values(a[1]).reduce((s,x)=>s+x,0));counts=Object.fromEntries(ent.slice(0,1500))}
         await withTimeout(vref.set({counts,periods,updatedAt:now}))}}
     await withTimeout(db.doc('clients/'+key+'/state/ten99').set({info:st.t99,updatedAt:now}));
+    if(E.validISO(period)&&(hasStmt()||st.stmtDirty)){await withTimeout(db.doc('clients/'+key+'/stmtbal/'+period).set({period,items:st.stmtBal,updatedAt:now,updatedBy:by}));st.stmtDirty=false}
     const sref=db.doc('clients/'+key+'/state/statuses');const ss=await withTimeout(sref.get());let items={...((ss.exists&&ss.data().items)||{})};
     for(const f of st.findings){const s=statusOf(f);if(s==='open'&&!st.note[f.id]&&st.qtext[f.id]==null)continue;items[f.id]={s,n:st.note[f.id]||'',by,at:day,t:now,check:f.check,label:`${f.name||''} ${f.account||''}`.trim().slice(0,80),...(s==='client'?{q:qText(f)}:{})}}
     const ent=Object.entries(items);if(ent.length>1500){ent.sort((a,b)=>(b[1].t||0)-(a[1].t||0));items=Object.fromEntries(ent.slice(0,1500))}
@@ -2211,8 +2552,8 @@ async function qPull(){
   try{ranges=qSelectedRanges()}catch(e){qMsg(e.message,true);$('#qbo .opts').open=true;return}
   const {end:pe,finStart,glMonths}=ranges;
   const sameReview=hasAny()&&$('#pe').value===pe&&(st.realm?String(st.realm)===String(realm):!!st.company&&ckey(st.company)===ckey(co.name));
-  if(!sameReview&&st.reconDirty&&!window.confirm('The current reconciliation has not been saved. Switch client or period and clear the current review?'))return;
-  const keep=sameReview?{recon:st.rep.recon,label:st.files.recon,dirty:st.reconDirty,savedAt:st.reconSavedAt,realm:st.realm,status:st.status,note:st.note,qtext:st.qtext,t99:st.t99,overrides:st.overrides}:null;
+  if(!sameReview&&(st.reconDirty||st.stmtDirty)&&!window.confirm('The current reconciliation has not been saved. Switch client or period and clear the current review?'))return;
+  const keep=sameReview?{recon:st.rep.recon,label:st.files.recon,dirty:st.reconDirty,savedAt:st.reconSavedAt,realm:st.realm,status:st.status,note:st.note,qtext:st.qtext,t99:st.t99,overrides:st.overrides,stmtBal:st.stmtBal,stmtDirty:st.stmtDirty}:null;
   Q.busy=true;qRender();
   const ok=[],errs=[],none=[];
   const q=p=>'/api/qbo/report?'+new URLSearchParams({realm,...p}).toString();
@@ -2222,7 +2563,7 @@ async function qPull(){
     const name=info.name||co.name;
     resetAll();st.sample=false;st.realm=String(realm);st.company=name;$('#client').value=name;$('#pe').value=pe;
     if(keep){
-      Object.assign(st,{status:keep.status,note:keep.note,qtext:keep.qtext,t99:keep.t99,overrides:keep.overrides});
+      Object.assign(st,{status:keep.status,note:keep.note,qtext:keep.qtext,t99:keep.t99,overrides:keep.overrides,stmtBal:keep.stmtBal||{},stmtDirty:!!keep.stmtDirty});
       if(keep.recon){st.rep.recon=keep.recon;st.files.recon=keep.label;st.reconDirty=keep.dirty||String(keep.realm||'')!==String(realm);st.reconSavedAt=st.reconDirty?null:keep.savedAt;st.reconBinding=reconContext()}
     }
     const jobs=[['pl',{start:finStart,end:pe}],['bs',{start:finStart,end:pe}],['cf',{start:finStart,end:pe}],['ar_aging',{asof:pe}],['ap_aging',{asof:pe}],['coa',{}]];

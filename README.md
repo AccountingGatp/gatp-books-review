@@ -17,11 +17,21 @@ The reconciliation upload is additive: it attaches to the active review without 
 
 Under **Report ranges**, choose **Custom date range** independently for the financial statements or general ledger. Enter each From date, and use the common Period end / To date as the inclusive end date. Aging is always as of that end date. Financial results remain grouped by month (partial boundary months are labeled with the actual days); the ledger fetches each requested month or partial month separately. A single-month statement is supported. Month-over-month P&L findings are withheld when either of the two compared months is partial; the balance sheet net-income tie is checked only when the P&L covers the fiscal year from its beginning. The financial workbook totals are for the selected range, not necessarily year-to-date.
 
+## Reconciliation, variance and PDF (v2)
+
+- **Reconciliation tab** lists every bank and credit card account with its balance per books at the period end (Balance Sheet column for that month, or the GL ending balance). With the Reconcile → Summary upload it shows the last reconciled statement and whether each account is current; a missing Type column no longer treats cards as bank accounts, and older history rows for the same account are no longer flagged. Enter the *Statement ending balance* and *Uncleared transactions* from the QuickBooks reconciliation report: statement + uncleared must equal the books, otherwise a **Statement balance does not match the books** finding and client question are raised. Entries are saved per client and period (`clients/<client>/stmtbal/<period>`).
+- **Download menu** (review header and Financials tab): Financials · PDF, Financials · Excel, Review workbook · Excel.
+- **Financials · Excel** statements now carry the same variance as the app: change against the previous month and the month before, in $ and %, with pink rows and red figures where the highlight rule is reached, plus a **Variance** sheet with an Explanation column and a **Reconciliation** sheet.
+- **Financials · PDF**: cover with highlights and linked contents, charts, each statement for the current month with variance and range total, month-by-month pages (12 months per page, whole dollars), variance analysis, key metrics and the reconciliation status.
+- PDF and spreadsheet readers are served from `public/` (`jspdf.umd.min.js` 4.2.1, `jspdf.plugin.autotable.min.js` 5.0.9, `xlsx.full.min.js` 0.18.5) with a CDN fallback, so uploads and downloads work where cdnjs is blocked.
+
 ## How it fits together
 
 ```
 public/index.html      the app (same review engine; adds sign-in, QuickBooks panel, server-backed history)
 public/exceljs.min.js  Excel writer used by the downloads
+public/jspdf*.js       PDF writer used by Financials · PDF
+public/xlsx.full.min.js spreadsheet reader for uploads (CDN fallback)
 api/auth.js            team sign-in (one shared password) and sign-out
 api/db.js              saved reviews / history (replaces claude.ai storage)
 api/qbo/connect.js     starts the Intuit sign-in for one company
