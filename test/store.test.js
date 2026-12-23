@@ -64,3 +64,15 @@ test('saved review documents and collections', async () => {
   assert.deepEqual(rv.map(d => d.id).sort(), ['r1', 'r2']);
   assert.deepEqual(rv.find(d => d.id === 'r2').data.nested.a, [1, 2]);
 });
+
+test('workspace latest revision uses optimistic concurrency without overwriting previous versions', async () => {
+  const path='review-workspaces/qbo-123/periods/2026-03-31', col='review-workspaces/qbo-123/periods';
+  await S.docSet(path+'/versions/v1',path+'/versions','v1',{revision:'v1',working:'old'});
+  assert.equal(await S.docCompareSet(path,col,'2026-03-31',null,{revision:'v1'}),true);
+  assert.equal(await S.docCompareSet(path,col,'2026-03-31',null,{revision:'other'}),false);
+  const race=await Promise.all(['v2','v3'].map(revision=>S.docCompareSet(path,col,'2026-03-31','v1',{revision})));
+  assert.equal(race.filter(Boolean).length,1);
+  assert.equal((await S.docGet(path+'/versions/v1')).working,'old');
+  assert.notEqual((await S.docGet(path)).revision,'v1');
+  assert.equal(await S.docCompareSet(path.replace('31','30'),col,'2026-03-30','v1',{revision:'v4'}),false);
+});

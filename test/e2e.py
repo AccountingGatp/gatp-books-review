@@ -123,8 +123,39 @@ with sync_playwright() as p:
     page.locator("#qbo details.opts").evaluate("(el) => el.open = true")
     page.select_option("#qMonths", "3")
     page.select_option("#qGl", "3")
-    page.click("#qPull")
+    # Open the full saved working without fetching any QuickBooks reports.
+    opened_requests = []
+    page.on("request", lambda req: opened_requests.append(req.url) if "/api/qbo/report?" in req.url else None)
+    page.click("#qOpen")
+    expect(page.locator("#qMsg")).to_contain_text("Saved review opened", timeout=30000)
+    assert not opened_requests, opened_requests
+    page.select_option("#fSt", "all")
+    expect(page.locator(f'#findings select[data-id="{fid}"]')).to_have_value("client")
+    expect(page.locator(f'#findings input.note[data-id="{fid}"]')).to_have_value("Keep this review note")
+    page.locator(f'#findings input.note[data-id="{fid}"]').fill("Automatically saved note")
+    expect(page.locator("#saveStatus")).to_have_text("Saved to Neon", timeout=15000)
+    page.reload()
+    expect(page.locator("#qCo")).to_contain_text("Lakeside Design LLC")
+    page.fill("#qPe", "2026-03-31")
+    page.click("#qOpen")
+    expect(page.locator("#qMsg")).to_contain_text("Saved review opened", timeout=30000)
+    page.select_option("#fSt", "all")
+    expect(page.locator(f'#findings input.note[data-id="{fid}"]')).to_have_value("Automatically saved note")
+    # Inject one API failure; old reports and notes must stay available.
+    def fail_bs(route):
+        if parse_qs(urlparse(route.request.url).query).get("kind") == ["bs"]:
+            route.fulfill(status=500, content_type="application/json", body='{"error":"Simulated balance sheet failure","code":"test_failure"}')
+        else:
+            route.continue_()
+    page.route("**/api/qbo/report?*", fail_bs)
+    page.click("#qRefresh")
+    expect(page.locator("#qMsg")).to_contain_text("Previous working kept", timeout=30000)
+    expect(page.locator(f'#findings input.note[data-id="{fid}"]')).to_have_value("Automatically saved note")
+    page.unroute("**/api/qbo/report?*", fail_bs)
+    page.click("#qRefresh")
     expect(page.locator("#qMsg")).to_contain_text("Reconciliation summary kept", timeout=30000)
+    expect(page.locator("#workspaceInfo")).to_contain_text("Last successful QuickBooks refresh")
+    expect(page.locator(f'#findings input.note[data-id="{fid}"]')).to_have_value("Automatically saved note")
     page.click("a[data-v=recon]")
     expect(page.locator("#recon")).to_contain_text("Behind 31 days")
     expect(page.locator("#recon")).to_contain_text("Saved for this client and period")

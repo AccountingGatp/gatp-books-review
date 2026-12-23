@@ -461,6 +461,8 @@ details.rule summary .note-s{font-weight:400;margin-left:4px}
         </div>
       </details>
       <button type="button" class="pri big" id="qPull" disabled>Pull reports</button>
+      <div class="inline"><button type="button" id="qRefresh" disabled>Refresh from QuickBooks</button><button type="button" id="qOpen" disabled>Open saved review</button></div>
+      <p class="note-s" id="workspaceInfo" role="status" aria-live="polite"></p>
       <div class="msg" id="qMsg" role="status" aria-live="polite"></div>
       <p class="note-s">QuickBooks does not provide Banking Activity or Reconcile Summary through its public API. In QuickBooks, open Accounting → Reconcile → Summary and upload the account-level summary as CSV or Excel below.</p>
     </section>
@@ -475,6 +477,10 @@ details.rule summary .note-s{font-weight:400;margin-left:4px}
         <b>Drop report files here</b>
         <label class="btn sm">Browse files<input type="file" id="file" multiple accept=".csv,.xlsx,.xls,.txt"></label>
       </div>
+      <details class="opts hosted-only">
+        <summary>Open saved file-based review</summary>
+        <div class="opts-b"><label class="fld">Client name<input id="manualName" type="text"></label><label class="fld">Period end<input id="manualPeriod" type="date"></label><button type="button" id="manualOpen">Open saved review</button></div>
+      </details>
       <details class="opts">
         <summary>Which reports can I use?</summary>
         <ul class="kinds" id="kinds"></ul>
@@ -506,6 +512,7 @@ details.rule summary .note-s{font-weight:400;margin-left:4px}
         <button type="button" role="menuitem" data-fin><b>Financials · Excel</b><small>Statements by month with variance columns, variance sheet, GL</small></button>
         <button type="button" role="menuitem" data-xl><b>Review workbook · Excel</b><small>Findings, client questions, aging, reconciliation, 1099s</small></button>
       </div></div>
+      <span id="saveStatus" class="note-s" role="status" aria-live="polite"></span>
       <button id="saveBtn" type="button" class="pri" disabled>Save review</button>
     </div>
   </section>
@@ -1022,9 +1029,19 @@ function csvGrid(text,delimiter=','){
   if(field||row.length||closed)line();
   return rows;
 }
+function reconHeader(grid){
+  const labels={account:/^(?:account(?: name| number and name)?|bank account|bank\/credit card account|name)$/,stmt:/^(?:(?:last )?(?:reconciled )?statement (?:ending date|end date|date|ending|end)|(?:last )?reconciled through|reconciliation statement date|last statement)$/,rec:/^(?:reconciled on|date reconciled|reconciled date|reconciliation date|last reconciliation date|last reconciled on)$/,type:/^(?:type|account type)$/};
+  for(let i=0;i<Math.min(grid.length,60);i++){
+    const h=grid[i].map(c=>norm(c).replace(/[^a-z0-9/ ]/g,' ').replace(/\s+/g,' ').trim());
+    const col=k=>h.findIndex(v=>labels[k].test(v));
+    const account=col('account'),stmt=col('stmt');
+    if(account>=0&&stmt>=0)return {i,account,stmt,rec:col('rec'),type:col('type')};
+  }
+  return null;
+}
 function detectKind(grid){
   grid=(grid||[]).map(r=>Array.isArray(r)?r:[]);
-  if(grid.slice(0,15).some(r=>r.some(c=>/statement ending date/i.test(txt(c)))))return 'recon';
+  if(reconHeader(grid))return 'recon';
   if(grid.slice(0,15).some(r=>{const h=r.map(norm);return h.includes('type')&&h.some(x=>/^detail type$/.test(x))}))return 'coa';
   {const top=grid.slice(0,6).map(r=>r.map(txt).join(' ')).join(' | ').toLowerCase();
    if(/a\/r aging|accounts receivable aging|aged receivables|receivables aging/.test(top))return 'ar_aging';
@@ -1086,9 +1103,8 @@ function parseReport(grid,kind){
 }
 function parseRecon(grid){
   grid=(grid||[]).map(r=>Array.isArray(r)?r:[]);
-  const hr=grid.findIndex(r=>r.some(c=>/statement ending date/i.test(txt(c))));if(hr<0)throw new Error('No "Statement ending date" column found.');
-  const H=grid[hr].map(c=>norm(c));const ix=re=>H.findIndex(h=>re.test(h));
-  const ia=ix(/^account/),it=ix(/^type/),is=ix(/statement ending/),ir=ix(/reconciled on|^reconciled/);
+  const h=reconHeader(grid);if(!h)throw new Error('No Account and Statement ending date (or Statement end date / Last statement) columns found. Export Accounting → Reconcile → Summary as CSV or Excel.');
+  const {i:hr,account:ia,type:it,stmt:is,rec:ir}=h;
   const meta=grid.slice(0,hr).map(r=>r.map(txt).find(Boolean)||'').filter(Boolean);
   const rows=[];for(let r=hr+1;r<grid.length;r++){const row=grid[r];const a=txt(row[ia<0?0:ia]);if(!a)continue;const stmt=parseDate(row[is]);if(!stmt)continue;rows.push({account:a,type:it>=0?txt(row[it]):'',stmt,rec:ir>=0?parseDate(row[ir]):null})}
   if(!rows.length)throw new Error('No reconciliation rows were found.');
@@ -1359,7 +1375,30 @@ function sampleGrid(){
   rows.push([],['TOTAL'],[],['Accrual Basis  Friday, November 27, 2026  10:15 AM GMT+05:30']);
   return rows;
 }
-return {DEF,TYPES,TMAP,CHECKS,ORDER,reportRanges,validISO,csvGrid,payAccounts,computeMetrics,fmtM,uncatCandidates,ten99,run1099,t99Year,mlabel,parseAging,runAging,runCashflow,mergeGL,noClassLines,classSummary,vendorList,passRule,sliceRep,chg,parseAccountList,typeHints,typeFromList,detectKind,parseReport,parseRecon,encodeRecon,decodeRecon,runFinancials,runRecon,reconStatus,reconAccounts,bsCol,rkey,plFlags,bsGroup,bsSection,monthEnd,sortF,parseGrid,parseAmt,parseDate,classify,buildModel,runChecks,vendorCounts,sampleGrid,fmtD,fmtA,mkey,nname,hash};
+// Dates in parsed report objects must round-trip as Dates, not strings.
+function packWorkspace(value){
+  return JSON.stringify(value,function(k,v){const x=this[k];return x instanceof Date?{$reviewDate:x.toISOString()}:v});
+}
+function unpackWorkspace(raw){
+  return JSON.parse(raw,(k,v)=>v&&typeof v==='object'&&Object.keys(v).length===1&&typeof v.$reviewDate==='string'?new Date(v.$reviewDate):v);
+}
+function compareFindings(oldRows,newRows){
+  const sig=f=>JSON.stringify([f.check,f.account||'',f.date?+f.date:'',f.name||'',f.key||'',f.num||'']);
+  const old=new Map(oldRows.map(f=>[f.id,f])),next=new Map(newRows.map(f=>[f.id,f]));
+  const group=rows=>{const g=new Map();for(const f of rows){const k=sig(f);if(!g.has(k))g.set(k,[]);g.get(k).push(f)}return g};
+  const a=group(oldRows),b=group(newRows),changes={new:[],modified:[],unchanged:[],resolved:[]},matched=new Set();
+  const same=(x,y)=>x.amount===y.amount&&x.detail===y.detail&&x.sev===y.sev&&x.q===y.q;
+  for(const f of newRows){
+    const prior=old.get(f.id);
+    if(prior){matched.add(prior.id);(same(prior,f)?changes.unchanged:changes.modified).push({before:prior,after:f});continue}
+    const x=a.get(sig(f)),y=b.get(sig(f));
+    if(x?.length===1&&y?.length===1&&!next.has(x[0].id)){matched.add(x[0].id);changes.modified.push({before:x[0],after:f})}
+    else changes.new.push({after:f});
+  }
+  for(const f of oldRows)if(!matched.has(f.id))changes.resolved.push({before:f});
+  return changes;
+}
+return {packWorkspace,unpackWorkspace,compareFindings,DEF,TYPES,TMAP,CHECKS,ORDER,reportRanges,validISO,csvGrid,payAccounts,computeMetrics,fmtM,uncatCandidates,ten99,run1099,t99Year,mlabel,parseAging,runAging,runCashflow,mergeGL,noClassLines,classSummary,vendorList,passRule,sliceRep,chg,parseAccountList,typeHints,typeFromList,detectKind,parseReport,parseRecon,encodeRecon,decodeRecon,runFinancials,runRecon,reconStatus,reconAccounts,bsCol,rkey,plFlags,bsGroup,bsSection,monthEnd,sortF,parseGrid,parseAmt,parseDate,classify,buildModel,runChecks,vendorCounts,sampleGrid,fmtD,fmtA,mkey,nname,hash};
 })();
 </script>
 <script id="export">
@@ -1812,11 +1851,13 @@ function peDate(){const v=$('#pe').value;if(!v)return null;const [y,m,d]=v.split
 function isoD(d){return d?d.toISOString().slice(0,10):''}
 function hasAny(){const r=st.rep;return Object.values(r).some(Boolean)}
 function renderKinds(){$('#kinds').innerHTML=Object.keys(KINDS).map(k=>`<li class="${st.rep[k]?'ok':''}"><b>${KINDS[k]}</b><span>${st.rep[k]?esc(st.files[k]):esc(HOW[k])}</span></li>`).join('')}
-function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};st.finKey=null;st.finOpen=null;st.stmtBal={};$('#client').value='';$('#pe').value='';updateReviewControls()}
+function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};st.finKey=null;st.finOpen=null;st.stmtBal={};st.stmtDirty=false;st.stmtCtx=null;st.model=null;st.findings=[];st.wsRevision=null;st.wsDirty=false;st.wsChanges=null;st.wsVersions=[];st.lastRefresh=null;st.wsRanges=null;st.settings={...E.DEF};setInputsFromSettings();$('#reviewer').value='';$('#client').value='';$('#pe').value='';updateReviewControls()}
+function parseReportObject(kind,grid){
+  return kind==='gl'?E.parseGrid(grid):kind==='recon'?E.parseRecon(grid):kind==='coa'?E.parseAccountList(grid):kind==='ar_aging'||kind==='ap_aging'?E.parseAging(grid,kind):E.parseReport(grid,kind);
+}
 // add one parsed report; returns a message
 function addReport(kind,grid,label,isSample){
-  let obj;
-  if(kind==='gl')obj=E.parseGrid(grid);else if(kind==='recon')obj=E.parseRecon(grid);else if(kind==='coa')obj=E.parseAccountList(grid);else if(kind==='ar_aging'||kind==='ap_aging')obj=E.parseAging(grid,kind);else obj=E.parseReport(grid,kind);
+  const obj=parseReportObject(kind,grid);
   const company=kind==='gl'?(obj.meta.title[0]||''):obj.company;
   if(st.sample&&!isSample)resetAll();
   if(kind==='recon'){
@@ -1862,7 +1903,7 @@ function recompute(){
   if(r.ar_aging||r.ap_aging)F=F.concat(E.runAging(r.ar_aging,r.ap_aging,st.settings,{bs:st.rep.bs}));
   st.findings=E.sortF(F);
   const prev=(st.hist&&st.hist.statuses)||{};
-  for(const f of st.findings){const p=prev[f.id];f.prev=p||null;if(!st.status[f.id]&&p&&p.s==='ignored'){st.status[f.id]='ignored';if(!st.note[f.id])st.note[f.id]=p.n||''}}
+  for(const f of st.findings){const p=prev[f.id];f.prev=p||null;if(!st.wsRevision&&!st.status[f.id]&&p&&p.s==='ignored'){st.status[f.id]='ignored';if(!st.note[f.id])st.note[f.id]=p.n||''}}
   if(st.rep.recon&&!st.reconBinding)st.reconBinding=reconContext();
   updateReviewControls();
   render();
@@ -2012,7 +2053,7 @@ function renderRecon(){
   if(!rows.length){el.innerHTML=`<p class="empty">No bank or credit card accounts yet. Pull from QuickBooks or upload the Balance Sheet or general ledger, then upload the reconciliation summary (QuickBooks: Accounting → Reconcile → Summary).</p>`;return}
   const B=st.rep.bs,src=B&&E.bsCol(B,pe)>=0?`Balance per books: Balance Sheet, ${esc(B.cols[E.bsCol(B,pe)].label)}.`:st.model?'Balance per books: general ledger ending balance.':'';
   const cur=rows.filter(o=>o.status==='current').length,late=rows.filter(o=>o.status==='behind'||o.status==='never').length,dif=rows.filter(o=>o.diff!=null&&Math.abs(o.diff)>=0.005).length,entered=rows.filter(o=>o.stmtBal!=null).length;
-  const source=!RC?'':st.reconDirty?'Uploaded — click Save review to keep it with this client and period.':st.reconSavedAt?'Saved for this client and period.':'Loaded reconciliation summary.';
+  const source=!RC?'':st.reconDirty&&!(st.wsRevision&&!st.wsDirty)?'Uploaded — saving with this client and period.':(st.reconSavedAt||st.wsRevision)?'Saved for this client and period.':'Loaded reconciliation summary.';
   const row=o=>{const [lab,cls]=REC_ST[o.status]||['',''];const bad=o.diff!=null&&Math.abs(o.diff)>=0.005;const k=esc(o.key);
     return `<tr class="${bad||o.status==='never'||o.status==='behind'?'hit':''}"><td><b>${esc(o.account)}</b>${o.src==='recon'?'<small>In the summary only (not on the balance sheet)</small>':''}</td><td>${o.typeLabel}</td><td class="nw">${E.fmtD(o.stmt)||'—'}</td><td class="nw">${E.fmtD(o.rec)||'—'}</td><td><span class="pill ${cls}">${esc(o.status==='behind'?`Behind ${o.late} days`:lab)}</span></td><td class="amt cur">${o.books==null?'—':E.fmtA(o.books)}</td>
     <td class="r"><input inputmode="decimal" data-sb="${k}" data-f="bal" value="${numIn(o.stmtBal)}" placeholder="0.00" aria-label="Statement ending balance for ${esc(o.account)}"></td><td class="r"><input inputmode="decimal" data-sb="${k}" data-f="unc" value="${numIn(o.unc)}" placeholder="0.00" aria-label="Uncleared items for ${esc(o.account)}"></td>
@@ -2196,7 +2237,7 @@ function renderHistory(){
   if(!name){el.innerHTML='<p class="empty">Enter a client name to see its saved reviews.</p>';return}
   const H=st.hist;const vc=H&&H.vendors?Object.keys(H.vendors).length:0,ic=H&&H.statuses?Object.values(H.statuses).filter(s=>s.s==='ignored').length:0;
   const R=st.histReviews;
-  el.innerHTML=`<p class="note-s">${esc(name)}: ${vc} payees learned from past reviews, ${ic} items marked OK, ${H&&H.overrides?Object.keys(H.overrides).length:0} account-type corrections.</p>`+(R.length?`<table class="stack hist"><thead><tr><th>Period end</th><th>Saved</th><th>Reviewer</th><th>Reports</th><th class="r">Findings</th><th class="r">Open</th><th class="r">Asked client</th><th class="r">Fixed</th><th class="r">Ignored</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r.period)}</td><td>${esc(r.atLabel)}</td><td>${esc(r.reviewer)}</td><td>${esc(r.kinds)}</td><td class="amt">${esc(r.total)}</td><td class="amt">${esc(r.open)}</td><td class="amt">${esc(r.client)}</td><td class="amt">${esc(r.fixed)}</td><td class="amt">${esc(r.ignored)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No saved reviews for this client yet. Save review stores reconciliation summaries for the client and period, statuses, notes, questions, learned payees and account corrections.</p>');
+  el.innerHTML=`<p class="note-s">${esc(name)}: ${vc} payees learned from past reviews, ${ic} items marked OK, ${H&&H.overrides?Object.keys(H.overrides).length:0} account-type corrections.</p>`+(R.length?`<table class="stack hist"><thead><tr><th>Period end</th><th>Saved</th><th>Reviewer</th><th>Reports</th><th class="r">Findings</th><th class="r">Open</th><th class="r">Asked client</th><th class="r">Fixed</th><th class="r">Ignored</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r.period)}</td><td>${esc(r.atLabel)}</td><td>${esc(r.reviewer)}</td><td>${esc(r.kinds)}</td><td class="amt">${esc(r.total)}</td><td class="amt">${esc(r.open)}</td><td class="amt">${esc(r.client)}</td><td class="amt">${esc(r.fixed)}</td><td class="amt">${esc(r.ignored)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No saved reviews for this client yet. Save review stores reconciliation summaries for the client and period, statuses, notes, questions, learned payees and account corrections.</p>')+workspaceHistoryHTML();
 }
 // ---------- file intake ----------
 async function readFiles(list){
@@ -2205,6 +2246,7 @@ async function readFiles(list){
   st.loadingFiles=true;updateReviewControls();qRender();
   const out=[],errs=[];
   try{
+  await protectWorking();
   for(const f of files){
     try{
       const lower=f.name.toLowerCase(),isText=/\.(csv|txt)$/.test(lower);let sheets;
@@ -2221,10 +2263,10 @@ async function readFiles(list){
       if(!done)errs.push(`${f.name}: ${last||'no usable sheet'}`);
     }catch(e){errs.push(`${f.name}: ${e.message}`)}
   }
-  if(out.length){recompute();const warning=await restoreSavedRecon();if(warning)errs.push(warning);loadHistory()}
+  if(out.length){recompute();const warning=await restoreSavedRecon();if(warning)errs.push(warning);await loadHistory();markWorkspace()}
   const basisWarn=st.findings.some(f=>f.check==='basis')?' The P&L and Balance Sheet are on different bases; ask for accrual-basis versions before relying on the comparison.':'';
   msg([out.length?'Loaded '+out.join('; ')+'.':'',st.reconDirty&&out.some(x=>x.startsWith(KINDS.recon+':'))?'Existing reports kept. Click Save review to save the reconciliation.':'',errs.join(' '),basisWarn].filter(Boolean).join(' '),errs.length>0||!!basisWarn);
-  }finally{st.loadingFiles=false;updateReviewControls();qRender()}
+  }catch(e){msg('Upload not applied: '+e.message,true)}finally{st.loadingFiles=false;updateReviewControls();qRender()}
 }
 $('#file').addEventListener('change',e=>{readFiles(e.target.files);e.target.value=''});
 const drop=$('#drop');let dragN=0;const isFileDrag=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
@@ -2234,8 +2276,9 @@ document.addEventListener('dragleave',e=>{if(!isFileDrag(e))return;dragN=Math.ma
 document.addEventListener('drop',e=>{e.preventDefault();dragN=0;drop.classList.remove('on')});
 document.addEventListener('drop',e=>{const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length)readFiles(fs)});
 $('#pe').addEventListener('change',()=>reviewContextChanged());
+$('#reviewer').addEventListener('input',markWorkspace);
 $('#client').addEventListener('change',()=>reviewContextChanged());
-document.querySelectorAll('[data-set]').forEach(i=>i.addEventListener('change',()=>{if(i.tagName==='SELECT')st.settings[i.dataset.set]=i.value;else{const v=Number(i.value);if(!(isFinite(v)&&v>=0))return;st.settings[i.dataset.set]=v}setInputsFromSettings();recompute()}));
+document.querySelectorAll('[data-set]').forEach(i=>i.addEventListener('change',()=>{if(i.tagName==='SELECT')st.settings[i.dataset.set]=i.value;else{const v=Number(i.value);if(!(isFinite(v)&&v>=0))return;st.settings[i.dataset.set]=v}setInputsFromSettings();recompute();markWorkspace()}));
 $('#tiles').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;st.filter.cat=st.filter.cat===b.dataset.cat?'all':b.dataset.cat;$('#fCat').value=st.filter.cat;location.hash='findings';renderTiles();renderFindings()});
 [['#fCat','cat'],['#fSev','sev'],['#fSt','st']].forEach(([s,k])=>$(s).addEventListener('change',e=>{st.filter[k]=e.target.value;renderTiles();renderFindings()}));
 $('#fQ').addEventListener('input',e=>{st.filter.q=e.target.value;renderFindings()});
@@ -2245,12 +2288,13 @@ $('#finShow').addEventListener('change',e=>{st.finShow=e.target.value;st.finOpen
 const toggleLine=tr=>{const k=st.finStmt+':'+tr.dataset.line;st.finOpen=st.finOpen===k?null:k;renderFinancials();const n=document.querySelector(`#financials tr[data-line="${tr.dataset.line}"]`);if(n)n.focus({preventScroll:true})};
 $('#financials').addEventListener('click',e=>{const tr=e.target.closest('tr[data-line]');if(tr)toggleLine(tr)});
 $('#financials').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const tr=e.target.closest('tr[data-line]');if(tr){e.preventDefault();toggleLine(tr)}});
-$('#findings').addEventListener('change',e=>{const t=e.target;if(t.matches('select[data-id]')){st.status[t.dataset.id]=t.value;renderTiles();renderQuestions();const tr=t.closest('tr');if(tr)tr.className='s-'+t.value}else if(t.matches('input.note')){st.note[t.dataset.id]=t.value}});
+$('#findings').addEventListener('change',e=>{const t=e.target;if(t.matches('select[data-id]')){st.status[t.dataset.id]=t.value;markWorkspace();renderTiles();renderQuestions();const tr=t.closest('tr');if(tr)tr.className='s-'+t.value}else if(t.matches('input.note')){st.note[t.dataset.id]=t.value;markWorkspace()}});
+$('#findings').addEventListener('input',e=>{if(e.target.matches('input.note')){st.note[e.target.dataset.id]=e.target.value;markWorkspace()}});
 $('#findings').addEventListener('click',e=>{const b=e.target.closest('[data-more]');if(b){st.expanded[b.dataset.more]=true;renderFindings()}});
-$('#questions').addEventListener('input',e=>{const t=e.target;if(t.matches('textarea[data-q]'))st.qtext[t.dataset.q]=t.value});
-$('#questions').addEventListener('click',e=>{const b=e.target.closest('[data-unask]');if(b){st.status[b.dataset.unask]='open';renderTiles();renderQuestions();renderFindings()}});
-$('#suggestQ').addEventListener('click',()=>{let n=0;for(const f of st.findings)if(f.defaultAsk&&statusOf(f)==='open'){st.status[f.id]='client';n++}renderTiles();renderQuestions();renderFindings();msg(n?`${n} suggested questions added.`:'No more suggested questions.')});
-$('#accounts').addEventListener('change',e=>{const s=e.target.closest('select[data-acct]');if(!s)return;st.overrides[s.dataset.acct]=s.value;recompute();msg('Account type updated; checks re-run.')});
+$('#questions').addEventListener('input',e=>{const t=e.target;if(t.matches('textarea[data-q]')){st.qtext[t.dataset.q]=t.value;markWorkspace()}});
+$('#questions').addEventListener('click',e=>{const b=e.target.closest('[data-unask]');if(b){st.status[b.dataset.unask]='open';markWorkspace();renderTiles();renderQuestions();renderFindings()}});
+$('#suggestQ').addEventListener('click',()=>{let n=0;for(const f of st.findings)if(f.defaultAsk&&statusOf(f)==='open'){st.status[f.id]='client';n++}if(n)markWorkspace();renderTiles();renderQuestions();renderFindings();msg(n?`${n} suggested questions added.`:'No more suggested questions.')});
+$('#accounts').addEventListener('change',e=>{const s=e.target.closest('select[data-acct]');if(!s)return;st.overrides[s.dataset.acct]=s.value;recompute();markWorkspace();msg('Account type updated; checks re-run.')});
 async function copy(text,label){try{await navigator.clipboard.writeText(text);msg(label+' copied.')}catch(e){msg('Copy was blocked by the browser. Select the text and copy it manually.',true)}}
 function emailText(){const L=qList();if(!L.length)return '';const pe=E.fmtD(periodEnd());let s=`Hi,\n\nAs part of our review of your books through ${pe}, we have a few questions. Please reply inline where you can.\n`;let i=0;for(const [g,keys] of QGROUPS){const arr=L.filter(f=>keys.includes(f.check));if(!arr.length)continue;s+=`\n${g}\n`;for(const f of arr)s+=`${++i}. ${qText(f)}\n`}return s+`\nThank you,\nGATP Solutions`}
 $('#copyQ').addEventListener('click',()=>{const t=emailText();if(!t){msg('There are no questions to copy yet.',true);return}copy(t,'Email text')});
@@ -2333,7 +2377,7 @@ $('#reconFile').addEventListener('change',e=>{readFiles(e.target.files);e.target
 $('#recon').addEventListener('change',e=>{const t=e.target.closest('input[data-sb]');if(!t)return;
   const raw=t.value.trim(),v=raw===''?null:E.parseAmt(raw);if(raw!==''&&v==null){t.setCustomValidity('Enter an amount, e.g. 12,345.67 or (250.00)');t.reportValidity();return}t.setCustomValidity('');
   const k=t.dataset.sb,o={...(st.stmtBal[k]||{})};o[t.dataset.f]=v==null?null:Math.round(v*100)/100;const row=reconRows().find(x=>x.key===k);if(row)o.account=row.account;
-  if(o.bal==null&&o.unc==null)delete st.stmtBal[k];else st.stmtBal[k]=o;st.stmtDirty=true;
+  if(o.bal==null&&o.unc==null)delete st.stmtBal[k];else st.stmtBal[k]=o;st.stmtDirty=true;markWorkspace();
   // re-render after focus has moved on, then put focus back on the same field
   st.stmtCtx=$('#client').value.trim()+'|'+$('#pe').value;
   setTimeout(()=>{const a=document.activeElement,sel=a&&a.matches&&a.matches('#recon input[data-sb]')?`#recon input[data-sb="${CSS.escape(a.dataset.sb)}"][data-f="${a.dataset.f}"]`:null;recompute();if(sel){const n=document.querySelector(sel);if(n){n.focus();try{n.select()}catch(_){}}}},0)});
@@ -2352,7 +2396,7 @@ $('#ncQ').addEventListener('input',e=>{st.ncQ=e.target.value;renderClass()});
 $('#copyNC').addEventListener('click',copyNoClass);
 $('#copy99').addEventListener('click',copy1099);
 $('#t99Show').addEventListener('change',e=>{st.t99Show=e.target.value;render1099()});
-$('#t99v').addEventListener('change',e=>{const t=e.target.closest('[data-t99]');if(!t)return;const k=t.dataset.t99;st.t99[k]={...(st.t99[k]||{}),[t.dataset.f]:t.value};recompute()});
+$('#t99v').addEventListener('change',e=>{const t=e.target.closest('[data-t99]');if(!t)return;const k=t.dataset.t99;st.t99[k]={...(st.t99[k]||{}),[t.dataset.f]:t.value};recompute();markWorkspace()});
 $('#vQ').addEventListener('input',e=>{st.vQ=e.target.value;renderVendors()});
 $('#vShow').addEventListener('change',e=>{st.vShow=e.target.value;renderVendors()});
 setTimeout(()=>{loadExcelJS().catch(()=>{})},1500);
@@ -2375,7 +2419,11 @@ function updateReviewControls(){
   const busy=st.loadingFiles||st.saving||(typeof Q!=='undefined'&&Q.busy);
   $('#file').disabled=busy;
   $('#saveBtn').disabled=busy||!hasAny();
-  $('#client').disabled=busy;$('#pe').disabled=busy;
+  $('#client').disabled=busy||!!st.realm||!!st.wsRevision;$('#pe').disabled=busy||!!st.realm||!!st.wsRevision;
+  $('#reconFile').disabled=busy;document.querySelector('.results').inert=typeof Q!=='undefined'&&Q.busy;
+  if($('#workspaceInfo'))$('#workspaceInfo').textContent=st.lastRefresh?'Last successful QuickBooks refresh: '+new Date(st.lastRefresh).toLocaleString():'';
+  $('#saveStatus').textContent=st.wsDirty?(st.saving?'Saving working…':'Unsaved working'):st.wsRevision?'Saved to Neon':'';
+  if($('#manualOpen'))$('#manualOpen').disabled=busy;
 }
 function clearRecon(){
   st.rep.recon=null;delete st.files.recon;st.reconDirty=false;st.reconSavedAt=null;st.reconBinding=null;
@@ -2417,8 +2465,103 @@ async function reviewContextChanged(){
     }
     clearRecon();
   }
-  recompute();const warning=await restoreSavedRecon();if(warning)msg(warning,true);loadHistory();
+  recompute();const warning=await restoreSavedRecon();if(warning)msg(warning,true);await loadHistory();markWorkspace();
 }
+// Versioned full review snapshots use the existing Neon document store.
+// Chunked documents stay below the database/API size limits; the latest pointer
+// advances only after every chunk is saved, with an optimistic concurrency check.
+let wsTimer=null,wsTick=0;
+const workspacePath=c=>'review-workspaces/'+c.scope+'/periods/'+c.period;
+const workspaceContext=(name,period,realm)=>({name,period,realm:realm?String(realm):null,scope:realm?'qbo-'+realm:'manual-'+(slug(name)||'client')+'-'+E.hash(name.toLowerCase().trim())});
+const activeWorkspace=()=>{const name=$('#client').value.trim(),period=$('#pe').value;return name&&E.validISO(period)?workspaceContext(name,period,st.realm):null};
+function captureWorkspace(){
+  const c=activeWorkspace();if(!c)throw new Error('Enter the client name and period end first.');
+  const rep={...st.rep};if(st.glParts.length)rep.gl=null;
+  return {schema:1,...c,rep,files:st.files,glParts:st.glParts,findings:st.findings,status:st.status,note:st.note,qtext:st.qtext,overrides:st.overrides,settings:st.settings,t99:st.t99,stmtBal:st.stmtBal,reviewer:$('#reviewer').value.trim(),reconDirty:st.reconDirty,reconSavedAt:st.reconSavedAt,lastRefresh:st.lastRefresh,ranges:st.wsRanges,changes:st.wsChanges};
+}
+function scheduleWorkspace(){
+  clearTimeout(wsTimer);
+  if(!HOSTED||!st.wsDirty||!activeWorkspace()||st.sample)return;
+  wsTimer=setTimeout(async()=>{if(!st.wsDirty)return;if(Q.busy||st.loadingFiles||st.saving){scheduleWorkspace();return}
+    st.saving=true;updateReviewControls();qRender();
+    try{await saveWorkspace('Auto-save')}catch(e){msg('Auto-save failed: '+e.message,true)}
+    finally{st.saving=false;updateReviewControls();qRender()}
+  },1600);
+}
+function markWorkspace(){if(!HOSTED||st.sample||!hasAny())return;st.wsDirty=true;wsTick++;$('#saveStatus').textContent='Unsaved working';scheduleWorkspace()}
+async function saveWorkspace(reason,force=false){
+  if(!HOSTED||st.sample||!hasAny()||(!force&&!st.wsDirty))return;
+  const c=activeWorkspace();if(!c)throw new Error('Enter the client name and period end before saving.');
+  clearTimeout(wsTimer);const tick=wsTick,expected=st.wsRevision||null;
+  const raw=E.packWorkspace(captureWorkspace()),chunks=[];
+  // Slice by code units; JSON transport preserves even split surrogate pairs.
+  for(let i=0;i<raw.length;i+=160000)chunks.push(raw.slice(i,i+160000));
+  if(chunks.length>500)throw new Error('Review is too large to save. Narrow the report range.');
+  const revision='v'+Date.now().toString(36)+'-'+crypto.randomUUID().replace(/-/g,'');
+  const path=workspacePath(c),version=path+'/versions/'+revision;
+  for(let i=0;i<chunks.length;i++)await withTimeout(db.doc(version+'/chunks/c'+i).set({text:chunks[i]}),30000);
+  const meta={...c,revision,chunks:chunks.length,at:Date.now(),reason,reviewer:$('#reviewer').value.trim(),lastRefresh:st.lastRefresh,parent:expected};
+  await withTimeout(db.doc(version).set(meta),30000);
+  await withTimeout(api('/api/db',{method:'POST',body:{op:'workspace_commit',path,expected,data:meta}}),30000);
+  st.wsRevision=revision;st.wsVersions=[meta,...(st.wsVersions||[])].slice(0,50);
+  if(tick===wsTick)st.wsDirty=false;
+  if(st.wsDirty)scheduleWorkspace();
+  renderHistory();updateReviewControls();const r=$('#recon');if(st.rep.recon&&!r.contains(document.activeElement))renderRecon();
+}
+async function loadWorkspace(c,revision=null){
+  const path=workspacePath(c),h=await withTimeout(db.doc(path).get());
+  if(!h.exists)return null;
+  const head=h.data(),v=revision?await withTimeout(db.doc(path+'/versions/'+revision).get()):null;
+  if(revision&&!v.exists)throw new Error('Saved version not found.');
+  const meta=revision?v.data():head;
+  if(meta.scope!==c.scope||meta.period!==c.period||meta.realm!==c.realm||!meta.revision||!Number.isInteger(meta.chunks)||meta.chunks<1||meta.chunks>500)throw new Error('Saved review has an invalid client or period.');
+  const parts=[];
+  for(let i=0;i<meta.chunks;i++){const x=await withTimeout(db.doc(path+'/versions/'+meta.revision+'/chunks/c'+i).get(),30000);if(!x.exists||typeof x.data().text!=='string')throw new Error('Saved review is incomplete. Previous versions have not been deleted.');parts.push(x.data().text)}
+  const data=E.unpackWorkspace(parts.join(''));
+  if(data.schema!==1||data.scope!==c.scope||data.period!==c.period||data.realm!==c.realm||!data.rep||!Array.isArray(data.glParts))throw new Error('Saved review is invalid.');
+  let versions=[head];try{versions=(await withTimeout(db.collection(path+'/versions').orderBy('at','desc').limit(50).get())).docs.map(d=>d.data())}catch(_){}
+  return {data,head:head.revision,versions};
+}
+function applyWorkspace(saved){
+  const d=saved.data;resetAll();st.sample=false;st.company=d.name;st.realm=d.realm;
+  $('#client').value=d.name;$('#pe').value=d.period;$('#reviewer').value=d.reviewer||'';
+  Object.assign(st,{rep:{...blankReports(),...d.rep},files:d.files||{},glParts:d.glParts,status:d.status||{},note:d.note||{},qtext:d.qtext||{},overrides:d.overrides||{},settings:{...E.DEF,...d.settings},t99:d.t99||{},stmtBal:d.stmtBal||{},stmtCtx:d.name+'|'+d.period,reconDirty:!!d.reconDirty,reconSavedAt:d.reconSavedAt||null,lastRefresh:d.lastRefresh||null,wsRanges:d.ranges||null,wsChanges:d.changes||null,wsRevision:saved.head,wsVersions:saved.versions||[]});
+  if(st.glParts.length)st.rep.gl=E.mergeGL(st.glParts.map(x=>x.obj));
+  if(st.rep.recon)st.reconBinding=reconContext();
+  setInputsFromSettings();recompute();
+}
+async function protectWorking(){
+  if(st.wsDirty&&hasAny()&&!st.sample){if(!activeWorkspace())throw new Error('Enter a client and period and save the current working before switching.');await saveWorkspace('Before changing review');if(st.wsDirty)throw new Error('Wait until your current working is saved.')}
+}
+function restoreRangeControls(r){
+  if(!r)return;
+  for(const [id,v] of Object.entries(r))if($('#'+id)&&v!=null)$('#'+id).value=v;
+  qRangeInputs();
+}
+async function openWorkspace(c,revision=null){
+  if(!HOSTED||Q.busy||st.saving||st.loadingFiles)return;
+  Q.busy=true;qRender();
+  try{
+    try{await protectWorking()}catch(e){if(e.code!=='workspace_conflict'||!window.confirm('Another reviewer saved a newer version. Your current working was stored as a recovery version. Open the latest saved review?'))throw e}
+    const saved=await loadWorkspace(c,revision);
+    if(!saved)throw new Error('No complete saved review for this client and period. Pull reports or upload files first.');
+    applyWorkspace(saved);
+    if(c.realm){$('#qCo').value=c.realm;$('#qPe').value=c.period;restoreRangeControls(st.wsRanges)}
+    if(revision){markWorkspace();await saveWorkspace('Restored previous version')}
+    loadHistory();location.hash='findings';msg('Saved review opened.');qMsg('Saved review opened for '+c.name+'.');
+  }catch(e){msg(e.message,true);qMsg(e.message,true)}
+  finally{Q.busy=false;qRender()}
+}
+function workspaceHistoryHTML(){
+  const v=st.wsVersions||[],ch=st.wsChanges;
+  const stats=ch?'<p class="note-s"><b>Latest refresh (resolved = no longer in the refreshed results):</b> '+['new','modified','unchanged','resolved'].map(k=>esc(k)+': '+(ch[k]?.length||0)).join(' · ')+'</p>':'';
+  const entries=ch?['modified','resolved','new'].flatMap(k=>(ch[k]||[]).map(o=>({kind:k,...o}))).slice(0,200):[];
+  const diff=entries.length?'<details class="opts"><summary>View refresh changes</summary><table class="stack"><thead><tr><th>Change</th><th>Finding</th><th>Previous amount</th><th>Current amount</th><th>Previous working</th></tr></thead><tbody>'+entries.map(o=>{const f=o.after||o.before;return '<tr><td>'+esc(o.kind)+'</td><td>'+esc(f.account||f.name||f.check)+'</td><td>'+esc(E.fmtA(o.before?.amount))+'</td><td>'+esc(E.fmtA(o.after?.amount))+'</td><td>'+esc(o.before?((st.note[o.before.id]||'')+' '+(st.qtext[o.before.id]||'')):'')+'</td></tr>'}).join('')+'</tbody></table></details>':'';
+  return stats+diff+(v.length?'<h3 class="sec">Saved review versions</h3><table class="stack"><thead><tr><th>Saved</th><th>Action</th><th>Reviewer</th><th></th></tr></thead><tbody>'+v.map(x=>'<tr><td>'+esc(new Date(x.at).toLocaleString())+'</td><td>'+esc(x.reason)+'</td><td>'+esc(x.reviewer||'')+'</td><td>'+(x.revision===st.wsRevision?'Current':'<button type="button" class="sm" data-version="'+esc(x.revision)+'">Open version</button>')+'</td></tr>').join('')+'</tbody></table>':'');
+}
+$('#history').addEventListener('click',e=>{const b=e.target.closest('[data-version]');if(b&&window.confirm('Restore this version as a new saved working copy? The latest version will remain in history.'))openWorkspace(activeWorkspace(),b.dataset.version)});
+$('#manualOpen').addEventListener('click',()=>{const n=$('#manualName').value.trim(),p=$('#manualPeriod').value;if(!n||!E.validISO(p)){msg('Enter the client name and period end.',true);return}openWorkspace(workspaceContext(n,p,null))});
+window.addEventListener('beforeunload',e=>{if(st.wsDirty||st.saving){e.preventDefault();e.returnValue=''}});
 let historyRequest=0;
 async function loadHistory(){
   const name=$('#client').value.trim();
@@ -2427,15 +2570,15 @@ async function loadHistory(){
   try{
     const [c,v,s,r,t9]=await withTimeout(Promise.all([db.doc('clients/'+key).get(),db.doc('clients/'+key+'/state/vendors').get(),db.doc('clients/'+key+'/state/statuses').get(),db.collection('clients/'+key+'/reviews').orderBy('at','desc').limit(24).get(),db.doc('clients/'+key+'/state/ten99').get()]));
     if(request!==historyRequest||$('#client').value.trim()!==name||st.realm!==realm)return;
-    if(t9.exists&&t9.data().info)st.t99={...t9.data().info,...st.t99};
+    if(!st.wsRevision&&t9.exists&&t9.data().info)st.t99={...t9.data().info,...st.t99};
     const cd=c.exists?c.data():{};
     st.hist={vendors:(v.exists&&v.data().counts)||{},periods:(v.exists&&v.data().periods)||[],statuses:(s.exists&&s.data().items)||{},overrides:cd.overrides||{}};
-    if(cd.overrides)st.overrides={...cd.overrides,...st.overrides};
-    if(cd.settings){st.settings={...E.DEF,...cd.settings};setInputsFromSettings()}
+    if(!st.wsRevision&&cd.overrides)st.overrides={...cd.overrides,...st.overrides};
+    if(!st.wsRevision&&cd.settings){st.settings={...E.DEF,...cd.settings};setInputsFromSettings()}
     st.histReviews=r.docs.map(d=>{const x=d.data()||{};return {period:x.period||'',atLabel:x.at?new Date(x.at).toLocaleDateString('en-US'):'',reviewer:x.reviewer||'',kinds:x.kinds||'',total:x.total??'',open:x.open??'',client:x.client??'',fixed:x.fixed??'',ignored:x.ignored??''}});
-    for(const [id,o] of Object.entries(st.hist.statuses))if(o&&o.q&&st.qtext[id]==null)st.qtext[id]=o.q;
+    for(const [id,o] of Object.entries(st.hist.statuses))if(!st.wsRevision&&o&&(o.period===$('#pe').value||(!o.period&&st.histReviews.length&&st.histReviews.every(r=>r.period===$('#pe').value)))){if(st.status[id]==null)st.status[id]=o.s;if(st.note[id]==null)st.note[id]=o.n||'';if(o.q&&st.qtext[id]==null)st.qtext[id]=o.q}
     const per=$('#pe').value;
-    if(E.validISO(per)){try{const sb=await withTimeout(db.doc('clients/'+key+'/stmtbal/'+per).get());if(request===historyRequest&&$('#pe').value===per&&sb.exists&&sb.data().items){st.stmtBal={...sb.data().items,...st.stmtBal};st.stmtCtx=name+'|'+per}}catch(_){}}
+    if(!st.wsRevision&&E.validISO(per)){try{const sb=await withTimeout(db.doc('clients/'+key+'/stmtbal/'+per).get());if(request===historyRequest&&$('#pe').value===per&&sb.exists&&sb.data().items){st.stmtBal={...sb.data().items,...st.stmtBal};st.stmtCtx=name+'|'+per}}catch(_){}}
     recompute();
   }catch(e){if(request===historyRequest&&$('#client').value.trim()===name&&st.realm===realm){msg(e&&e.message?e.message:'Saved history could not be loaded.',true);renderHistory()}}
 }
@@ -2448,6 +2591,7 @@ $('#saveBtn').addEventListener('click',async()=>{
   const key=slug(name),by=$('#reviewer').value.trim(),now=Date.now(),day=new Date(now).toLocaleDateString('en-US'),period=$('#pe').value;
   st.saving=true;updateReviewControls();qRender();msg('Saving…');
   try{
+    await saveWorkspace('Manual save',true);
     await saveReconciliation();
     await withTimeout(db.doc('clients/'+key).set({name,overrides:st.overrides,settings:st.settings,updatedAt:now,updatedBy:by}));
     if(st.model){const vref=db.doc('clients/'+key+'/state/vendors');const vs=await withTimeout(vref.get());const vd=vs.exists?vs.data():{counts:{},periods:[]};
@@ -2458,7 +2602,7 @@ $('#saveBtn').addEventListener('click',async()=>{
     await withTimeout(db.doc('clients/'+key+'/state/ten99').set({info:st.t99,updatedAt:now}));
     if(E.validISO(period)&&(hasStmt()||st.stmtDirty)){await withTimeout(db.doc('clients/'+key+'/stmtbal/'+period).set({period,items:st.stmtBal,updatedAt:now,updatedBy:by}));st.stmtDirty=false}
     const sref=db.doc('clients/'+key+'/state/statuses');const ss=await withTimeout(sref.get());let items={...((ss.exists&&ss.data().items)||{})};
-    for(const f of st.findings){const s=statusOf(f);if(s==='open'&&!st.note[f.id]&&st.qtext[f.id]==null)continue;items[f.id]={s,n:st.note[f.id]||'',by,at:day,t:now,check:f.check,label:`${f.name||''} ${f.account||''}`.trim().slice(0,80),...(s==='client'?{q:qText(f)}:{})}}
+    for(const f of st.findings){const s=statusOf(f);if(s==='open'&&!st.note[f.id]&&st.qtext[f.id]==null)continue;items[f.id]={s,n:st.note[f.id]||'',by,at:day,t:now,period,check:f.check,label:`${f.name||''} ${f.account||''}`.trim().slice(0,80),...(s==='client'?{q:qText(f)}:{})}}
     const ent=Object.entries(items);if(ent.length>1500){ent.sort((a,b)=>(b[1].t||0)-(a[1].t||0));items=Object.fromEntries(ent.slice(0,1500))}
     await withTimeout(sref.set({items,updatedAt:now}));
     const cnt=s=>st.findings.filter(f=>statusOf(f)===s).length;
@@ -2500,7 +2644,7 @@ function qRangeInputs(){
     const custom=$('#'+sel).value==='custom',input=$('#'+from);
     $('#'+wrap).hidden=!custom;input.disabled=!custom||Q.busy;input.required=custom;input.max=pe||'2199-12-31';
   }
-  for(const id of ['qCo','qPe','qMonths','qGl'])$('#'+id).disabled=Q.busy;
+  for(const id of ['qCo','qPe','qMonths','qGl'])$('#'+id).disabled=Q.busy||st.saving;
   const hint=$('#qRangeHint');
   try{const r=qSelectedRanges();hint.textContent='Financial reports: '+r.finStart+' to '+r.end+' · General ledger: '+r.glStart+' to '+r.end+'. Aging as of '+r.end+'.'}
   catch(_){hint.textContent='Both ranges end on the period end / To date above. Aging uses that same date.'}
@@ -2512,7 +2656,9 @@ function qRender(){
   else sel.innerHTML=Q.cos.map(c=>`<option value="${esc(c.realmId)}">${esc(c.name)}${c.needsReconnect?' (connect again)':''}</option>`).join('');
   if(cur&&Q.cos.some(c=>c.realmId===cur))sel.value=cur;
   const has=!!sel.value;
-  $('#qPull').disabled=!has||Q.busy||st.loadingFiles||st.saving;$('#qDisc').disabled=!has||Q.busy||st.saving||st.loadingFiles;$('#qConnect').disabled=Q.busy||st.saving||st.loadingFiles;qRangeInputs();updateReviewControls();
+  $('#qPull').disabled=!has||Q.busy||st.loadingFiles||st.saving;
+  $('#qRefresh').disabled=!has||Q.busy||st.loadingFiles||st.saving||!st.realm||String(st.realm)!==sel.value||$('#qPe').value!==$('#pe').value;
+  $('#qOpen').disabled=!has||Q.busy||st.loadingFiles||st.saving;$('#qDisc').disabled=!has||Q.busy||st.saving||st.loadingFiles;$('#qConnect').disabled=Q.busy||st.saving||st.loadingFiles;qRangeInputs();updateReviewControls();
   const selCo=Q.cos.find(c=>c.realmId===sel.value);const live=selCo?selCo.live:Q.env==='production';
   $('#qEnv').textContent=live?'Live company':'Sandbox';
 }
@@ -2543,64 +2689,80 @@ async function qDisconnect(){
   try{await api('/api/qbo/companies',{method:'POST',body:{action:'disconnect',realmId:realm}});await qLoad();qMsg(`${c.name} was disconnected.`)}catch(e){qMsg(e.message,true)}
 }
 
-async function qPull(){
-  const realm=$('#qCo').value;const co=Q.cos.find(x=>x.realmId===realm);
+async function qPull(refresh=false){
+  const realm=$('#qCo').value,co=Q.cos.find(x=>x.realmId===realm);
   if(!co){qMsg('Connect a company first.',true);return}
-  if(co.needsReconnect){qMsg(`The connection to ${co.name} has expired. Use Connect a company and pick it again.`,true);return}
+  if(co.needsReconnect){qMsg('The connection to '+co.name+' has expired. Connect again.',true);return}
   if(Q.busy||st.saving||st.loadingFiles)return;
   let ranges;
   try{ranges=qSelectedRanges()}catch(e){qMsg(e.message,true);$('#qbo .opts').open=true;return}
-  const {end:pe,finStart,glMonths}=ranges;
-  const sameReview=hasAny()&&$('#pe').value===pe&&(st.realm?String(st.realm)===String(realm):!!st.company&&ckey(st.company)===ckey(co.name));
-  if(!sameReview&&(st.reconDirty||st.stmtDirty)&&!window.confirm('The current reconciliation has not been saved. Switch client or period and clear the current review?'))return;
-  const keep=sameReview?{recon:st.rep.recon,label:st.files.recon,dirty:st.reconDirty,savedAt:st.reconSavedAt,realm:st.realm,status:st.status,note:st.note,qtext:st.qtext,t99:st.t99,overrides:st.overrides,stmtBal:st.stmtBal,stmtDirty:st.stmtDirty}:null;
-  Q.busy=true;qRender();
-  const ok=[],errs=[],none=[];
+  const {end:pe,finStart,glMonths}=ranges,active=activeWorkspace();
+  const sameReview=hasAny()&&active&&active.realm===String(realm)&&active.period===pe;
+  if(refresh&&!sameReview){qMsg('Open the selected review first, then refresh.',true);return}
+  const rangeInputs=Object.fromEntries(['qMonths','qGl','qFinFrom','qGlFrom'].map(id=>[id,$('#'+id).value]));if(rangeInputs.qMonths!=='custom')rangeInputs.qFinFrom='';if(rangeInputs.qGl!=='custom')rangeInputs.qGlFrom='';
+  Q.busy=true;qRender();const originalHash=location.hash;
+  // Keep the working copy untouched until every new report has been fetched and parsed.
+  const ok=[],errs=[],none=[],reports=blankReports(),files={},glParts=[];
   const q=p=>'/api/qbo/report?'+new URLSearchParams({realm,...p}).toString();
+  let backup=null,applied=false;
   try{
-    qMsg('Reading company settings…');
-    const info=await api(q({kind:'info'}));
-    const name=info.name||co.name;
-    resetAll();st.sample=false;st.realm=String(realm);st.company=name;$('#client').value=name;$('#pe').value=pe;
-    if(keep){
-      Object.assign(st,{status:keep.status,note:keep.note,qtext:keep.qtext,t99:keep.t99,overrides:keep.overrides,stmtBal:keep.stmtBal||{},stmtDirty:!!keep.stmtDirty});
-      if(keep.recon){st.rep.recon=keep.recon;st.files.recon=keep.label;st.reconDirty=keep.dirty||String(keep.realm||'')!==String(realm);st.reconSavedAt=st.reconDirty?null:keep.savedAt;st.reconBinding=reconContext()}
-    }
+    await protectWorking();
+    qMsg('Reading company settings…');const info=await api(q({kind:'info'})),name=info.name||co.name;
+    const c=workspaceContext(name,pe,realm);
+    const saved=sameReview?null:await loadWorkspace(c);
+    const prior=sameReview?captureWorkspace():saved?.data;
+    if(hasAny()&&!st.sample&&active)backup={data:E.unpackWorkspace(E.packWorkspace(captureWorkspace())),head:st.wsRevision,versions:st.wsVersions||[]};else if(saved)backup=saved;
+    if(prior?.ranges&&JSON.stringify(rangeInputs)!==JSON.stringify(prior.ranges)&&!window.confirm('Report ranges changed. Refresh using the new ranges? Previous working and report version will be kept.'))return;
     const jobs=[['pl',{start:finStart,end:pe}],['bs',{start:finStart,end:pe}],['cf',{start:finStart,end:pe}],['ar_aging',{asof:pe}],['ap_aging',{asof:pe}],['coa',{}]];
     for(const [k,p] of jobs){
-      qMsg(`Pulling ${KINDS[k]}…`);
-      try{const r=await api(q({kind:k,name,...p}));if(r.empty){none.push(KINDS[k]);continue}addReport(k,r.grid,r.label,false);if(k==='pl')st.rep.pl.fiscalYearStartMonth=info.fiscalYearStartMonth;ok.push(KINDS[k])}
-      catch(e){if(e.status===401||e.code==='reconnect')throw e;errs.push(`${KINDS[k]}: ${e.message}`)}
+      qMsg('Pulling '+KINDS[k]+'…');
+      try{const r=await api(q({kind:k,name,...p}));if(r.empty){none.push(KINDS[k]);continue}
+        reports[k]=parseReportObject(k,r.grid);files[k]=r.label;if(k==='pl')reports.pl.fiscalYearStartMonth=info.fiscalYearStartMonth;ok.push(KINDS[k])}
+      catch(e){if(e.status===401||e.code==='reconnect')throw e;errs.push(KINDS[k]+': '+e.message)}
     }
-    let glN=0;
     const glRange=async(a,b,depth)=>{
-      try{const r=await api(q({kind:'gl',name,start:a,end:b,cls:info.classTracking?'1':'0',mc:info.multiCurrency?'1':'0'}));if(r.empty)return;addReport('gl',r.grid,r.label,false);glN++}
+      try{const r=await api(q({kind:'gl',name,start:a,end:b,cls:info.classTracking?'1':'0',mc:info.multiCurrency?'1':'0'}));if(r.empty)return;glParts.push({label:r.label,obj:parseReportObject('gl',r.grid)})}
       catch(e){
-        if(e.code==='too_large'&&depth<5&&a<b){const ta=Date.parse(a+'T00:00:00Z'),tb=Date.parse(b+'T00:00:00Z');const mid=ymdOf(new Date(ta+Math.floor((tb-ta)/864e5/2)*864e5));const nxt=ymdOf(new Date(Date.parse(mid+'T00:00:00Z')+864e5));await glRange(a,mid,depth+1);await glRange(nxt,b,depth+1);return}
+        if(e.code==='too_large'&&depth<5&&a<b){const ta=Date.parse(a+'T00:00:00Z'),tb=Date.parse(b+'T00:00:00Z'),mid=ymdOf(new Date(ta+Math.floor((tb-ta)/864e5/2)*864e5)),nxt=ymdOf(new Date(Date.parse(mid+'T00:00:00Z')+864e5));await glRange(a,mid,depth+1);await glRange(nxt,b,depth+1);return}
         if(e.status===401||e.code==='reconnect')throw e;
-        if(/no transaction rows/i.test(e.message))return;
-        errs.push(`General ledger ${a} to ${b}: ${e.message}`);
+        errs.push('General ledger '+a+' to '+b+': '+e.message);
       }
     };
-    for(let i=0;i<glMonths.length;i++){qMsg(`Pulling general ledger, month ${i+1} of ${glMonths.length}…`);await glRange(glMonths[i][0],glMonths[i][1],0)}
-    if(glN)ok.push(`${KINDS.gl} (${glMonths.length} month${glMonths.length>1?'s':''})`);else none.push(KINDS.gl);
-    $('#client').value=name;$('#pe').value=pe;
-    const warning=await restoreSavedRecon();if(warning)errs.push(warning);
-    if(hasAny()){recompute();loadHistory();location.hash='findings'}
-    qLoad(realm).catch(()=>{});
-    const parts=[ok.length?`Pulled from QuickBooks for ${name}: ${ok.join(', ')}.`:'Nothing could be pulled.',none.length?`No data for the period: ${none.join(', ')}.`:'',errs.length?`Problems: ${errs.join(' · ')}`:'',st.rep.recon?'Reconciliation summary kept alongside the pulled reports.':'Upload the Accounting → Reconcile → Summary file to add the reconciliation checks.'].filter(Boolean);
-    qMsg(parts.join(' '),errs.length>0||!ok.length);msg('');
+    for(let i=0;i<glMonths.length;i++){qMsg('Pulling general ledger, month '+(i+1)+' of '+glMonths.length+'…');await glRange(glMonths[i][0],glMonths[i][1],0)}
+    if(glParts.length){reports.gl=E.mergeGL(glParts.map(x=>x.obj));files.gl=glParts.map(x=>x.label).join('; ');ok.push(KINDS.gl+' ('+glMonths.length+' month'+(glMonths.length>1?'s':'')+')')}else none.push(KINDS.gl);
+    if(errs.length||!ok.length)throw new Error('Refresh not applied. Previous working kept. '+(errs.join(' · ')||'No reports returned.'));
+    const oldFindings=prior?.findings||[];
+    const head=sameReview?st.wsRevision:saved?.head||null,versions=sameReview?st.wsVersions:saved?.versions||[];
+    if(prior){applyWorkspace({data:prior,head,versions})}
+    else{resetAll();st.sample=false;st.realm=String(realm);st.company=name;$('#client').value=name;$('#pe').value=pe}
+    applied=true;
+    // Reconciliation is never replaced by a QuickBooks pull.
+    reports.recon=st.rep.recon;if(reports.recon)files.recon=st.files.recon;
+    st.rep=reports;st.files=files;st.glParts=glParts;
+    st.wsRanges=rangeInputs;st.lastRefresh=Date.now();
+    const warning=await restoreSavedRecon();if(warning)throw new Error(warning);
+    recompute();await loadHistory();
+    const ch=E.compareFindings(oldFindings,st.findings);st.wsChanges=ch;
+    // A changed amount/description must be reviewed again. Carry over prior notes
+    // and drafted questions only when the old/new finding match unambiguously.
+    for(const x of ch.modified){const a=x.before.id,b=x.after.id;if(st.note[a]!=null&&st.note[b]==null)st.note[b]=st.note[a];if(st.qtext[a]!=null&&st.qtext[b]==null)st.qtext[b]=st.qtext[a];st.status[b]='open'}
+    markWorkspace();await saveWorkspace(prior?'QuickBooks refresh':'Initial QuickBooks pull',true);
+    recompute();location.hash=sameReview?originalHash||'findings':'findings';qLoad(realm).catch(()=>{});
+    qMsg('Pulled from QuickBooks for '+name+': '+ok.join(', ')+'. '+(none.length?'No data for the period: '+none.join(', ')+'. ':'')+(st.rep.recon?'Reconciliation summary kept alongside the pulled reports.':'Upload the Accounting → Reconcile → Summary file to add the reconciliation checks.')+' Saved to Neon.');msg('');
   }catch(e){
-    if(e.code==='reconnect'){await qLoad().catch(()=>{});qMsg(e.message,true)}
-    else if(e.status!==401)qMsg(e.message,true);
+    if(applied){if(backup)applyWorkspace(backup);else{resetAll();renderKinds()}location.hash=originalHash}
+    if(e.code==='reconnect')await qLoad().catch(()=>{});
+    qMsg(e.message,true);
   }finally{Q.busy=false;qRender()}
 }
+$('#qRefresh').addEventListener('click',()=>qPull(true));
+$('#qOpen').addEventListener('click',()=>{const realm=$('#qCo').value,co=Q.cos.find(x=>x.realmId===realm),p=$('#qPe').value;if(!co||!E.validISO(p)){qMsg('Choose a connected company and period end.',true);return}openWorkspace(workspaceContext(co.name,p,realm))});
 $('#qConnect').addEventListener('click',qConnect);
 $('#qDisc').addEventListener('click',qDisconnect);
-$('#qPull').addEventListener('click',qPull);
+$('#qPull').addEventListener('click',()=>qPull(false));
 $('#qCo').addEventListener('change',qRender);
-for(const id of ['qPe','qMonths','qGl','qFinFrom','qGlFrom'])$('#'+id).addEventListener('change',qRangeInputs);
-$('#qLogout').addEventListener('click',async()=>{try{await api('/api/auth',{method:'POST',body:{action:'logout'}})}catch(_){}showGate()});
+for(const id of ['qPe','qMonths','qGl','qFinFrom','qGlFrom'])$('#'+id).addEventListener('change',qRender);
+$('#qLogout').addEventListener('click',async()=>{if(Q.busy||st.saving||st.loadingFiles)return;try{await protectWorking();await api('/api/auth',{method:'POST',body:{action:'logout'}});resetAll();showGate()}catch(e){msg(e.message,true)}});
 $('#gateForm').addEventListener('submit',async e=>{
   e.preventDefault();const b=e.submitter||$('#gateForm button');b.disabled=true;$('#gateMsg').textContent='';
   try{await api('/api/auth',{method:'POST',body:{action:'login',password:$('#gatePw').value}});$('#gatePw').value='';afterLogin()}

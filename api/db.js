@@ -6,7 +6,7 @@
 //   {op:'list', path:'clients', orderBy, dir, limit} -> {docs:[{id,data}]}
 import { send, sendError, body, HttpError, method } from '../lib/http.js';
 import { requireSession } from '../lib/session.js';
-import { docGet, docSet, docList } from '../lib/store.js';
+import { docGet, docSet, docList, docCompareSet, docCount } from '../lib/store.js';
 import { randomId } from '../lib/secrets.js';
 
 const SEG = /^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
@@ -32,6 +32,27 @@ export default async function handler(req, res) {
       const s = parsePath(b.path, 'doc');
       const v = await docGet(s.join('/'));
       return send(res, 200, { exists: v != null, id: s[s.length - 1], data: v });
+    }
+
+    if (op === 'workspace_commit') {
+      const s = parsePath(b.path, 'doc');
+      if (s.length !== 4 || s[0] !== 'review-workspaces' || s[2] !== 'periods' ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(s[3]) || !b.data ||
+          !SEG.test(String(b.data.revision || '')) ||
+          (b.expected !== null && !SEG.test(String(b.expected || ''))) ||
+          JSON.stringify(b.data).length > 900_000) {
+        throw new HttpError(400, 'Invalid workspace commit.', 'bad_data');
+      }
+      const manifest = await docGet(s.join('/') + '/versions/' + b.data.revision);
+      if (!manifest || manifest.revision !== b.data.revision || manifest.scope !== s[1] ||
+          manifest.period !== s[3] || manifest.chunks !== b.data.chunks ||
+          !Number.isInteger(manifest.chunks) || manifest.chunks < 1 || manifest.chunks > 500 ||
+          await docCount(s.join('/') + '/versions/' + b.data.revision + '/chunks') !== manifest.chunks) {
+        throw new HttpError(400, 'Workspace version is incomplete.', 'bad_data');
+      }
+      const ok = await docCompareSet(s.join('/'), s.slice(0,-1).join('/'), s[3], b.expected, manifest);
+      if (!ok) throw new HttpError(409, 'Another reviewer saved this period. Your current working is still here; download it or reopen the latest saved review before continuing.', 'workspace_conflict');
+      return send(res, 200, {ok:true});
     }
 
     if (op === 'set' || op === 'add') {

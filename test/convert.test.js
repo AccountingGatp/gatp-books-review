@@ -203,3 +203,34 @@ test('reconciliation uses the period-end balance, infers cards without a Type co
   assert.equal(F2.filter(f=>f.check==='rec_behind').length,1);
   assert.ok(F2.some(f=>f.check==='rec_diff'&&f.account==='Checking'));
 });
+
+test('reconciliation detects alternate QuickBooks summary column names lower in a worksheet', () => {
+  const grid=[['Reconciliation Summary'], ...Array.from({length:16},()=>[]),['Account Name','Account Type','Statement end date','Date reconciled'],['Checking','Bank','2026-03-31','2026-04-03']];
+  assert.equal(E.detectKind(grid),'recon');
+  const r=E.parseRecon(grid);
+  assert.equal(r.rows[0].stmt.toISOString().slice(0,10),'2026-03-31');
+  assert.equal(r.rows[0].rec.toISOString().slice(0,10),'2026-04-03');
+  assert.equal(E.detectKind([['Account','Reconciliation Date'],['Checking','2026-04-03']]),null);
+});
+
+test('workspace snapshots round trip report dates and preserve review working', () => {
+  const recon=E.parseRecon([['Account','Statement ending date'],['Checking','2026-03-31']]);
+  const saved=E.unpackWorkspace(E.packWorkspace({rep:{recon},status:{f1:'client'},note:{f1:'keep this'},qtext:{f1:'question'},stmtBal:{checking:{bal:100}}}));
+  assert.equal(saved.rep.recon.rows[0].stmt.toISOString().slice(0,10),'2026-03-31');
+  assert.equal(saved.note.f1,'keep this');
+  assert.equal(saved.status.f1,'client');
+  assert.equal(saved.stmtBal.checking.bal,100);
+});
+
+test('refresh identifies modified, new, unchanged and resolved without matching ambiguous findings', () => {
+  const f=(id,name,amount,key='')=>({id,name,amount,check:'uncat',account:'Checking',key,date:new Date('2026-03-31'),detail:String(amount)});
+  const old=[f('a','A',100),f('b','B',50),f('c','C',20),f('d','D',1),f('e','D',2)];
+  const next=[f('a2','A',200),f('b','B',50),f('f','F',10),f('d2','D',3)];
+  const changes=E.compareFindings(old,next);
+  assert.equal(changes.modified.length,1);
+  assert.equal(changes.modified[0].before.id,'a');
+  assert.equal(changes.modified[0].after.id,'a2');
+  assert.equal(changes.unchanged.length,1);
+  assert.equal(changes.new.length,2);
+  assert.equal(changes.resolved.length,3);
+});
