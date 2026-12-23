@@ -190,6 +190,9 @@ with sync_playwright() as p:
     text = "\n".join(pg.extract_text() for pg in PdfReader(pdf).pages)
     for want in ["Lakeside Design LLC", "Financial statements", "Contents", "Profit and Loss", "Balance Sheet", "Change vs Feb", "Variance analysis", "Key metrics", "Page 1 of"]:
         assert want in text, want
+    variance=next(pg.extract_text() for pg in PdfReader(pdf).pages if pg.extract_text().startswith("Variance analysis"))
+    for want in ["Compared period", "Jan 2026", "Feb 2026", "2,520.00", "+663%", "23,706.00"]:
+        assert want in variance, (want,variance)
     page.click("#v-financials .menu-b")
     with page.expect_download(timeout=60000) as di:
         page.click("#v-financials [data-fin]")
@@ -207,8 +210,10 @@ with sync_playwright() as p:
     inp = page.locator("#recon input[data-f=bal]").first
     inp.fill("1,000.00")
     inp.press("Tab")
-    expect(page.locator("#recon")).to_contain_text("statement difference")
     expect(page.locator("#recon input[data-f=unc]").first).to_be_focused()
+    page.locator("#recon input[data-f=unc]").first.fill("-25.00")
+    page.locator("#recon input[data-f=unc]").first.press("Tab")
+    expect(page.locator("#recon")).to_contain_text("statement difference")
     expect(page.locator("#tc-recon")).to_be_visible()
     page.click("a[data-v=findings]")
     page.select_option("#fCat", "recon")
@@ -219,7 +224,17 @@ with sync_playwright() as p:
     sb = page.evaluate("""async () => (await fetch('/api/db',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'get',path:'clients/lakeside-design-llc/stmtbal/2026-03-31'})})).json()""")
     assert sb["exists"] and any(v.get("bal") == 1000 for v in sb["data"]["items"].values()), sb
     page.screenshot(path=f"{OUT}/5-recon.png", full_page=True)
-    print("5c statement balance, finding, save ok")
+    page.click("a[data-v=financials]")
+    page.click("#v-financials .menu-b")
+    with page.expect_download(timeout=30000) as di:
+        page.click("#v-financials [data-pdf]")
+    pdf_rec=f"{OUT}/reconciliation-{di.value.suggested_filename}"
+    di.value.save_as(pdf_rec)
+    texts=[pg.extract_text() for pg in PdfReader(pdf_rec).pages]
+    recontext=next(t for t in texts if "Adjusted statement" in t.replace("\n"," "))
+    for wanted in ["975.00","1,000.00","(25.00)","13,663.00","Difference","Bank and credit card reconciliation"]:
+        assert wanted in recontext, (wanted,recontext)
+    print("5c statement balance, finding, save and PDF adjusted amount ok")
 
     # 6. custom ranges: invalid ranges make no calls; valid ones reach every API exactly.
     requests = []
@@ -280,7 +295,70 @@ with sync_playwright() as p:
     expect(page.locator("#qGlFrom")).to_be_hidden()
     print("6 custom range, validation, exact API requests, one-month financials and download ok")
 
-    # 7. sign out locks the API
+    # 7. Independent file-based periods, including report range upload guard.
+    page.click("#newReview")
+    expect(page.locator("#newReviewDialog")).to_be_visible()
+    page.fill("#newName","Fictional Test Client")
+    page.fill("#newPeriod","2026-03-31")
+    page.click("#confirmNewReview")
+    expect(page.locator("#uploadContext")).to_contain_text("Fictional Test Client · 2026-03-31")
+    march={"name":"march.csv","mimeType":"text/csv","buffer":b"Fictional Test Client\nGeneral Ledger\nMarch 1 - March 31, 2026\nDate,Account,Amount,Name\n03/15/2026,Uncategorized Expense,345,March vendor\n"}
+    april={"name":"april.csv","mimeType":"text/csv","buffer":b"Fictional Test Client\nGeneral Ledger\nApril 1 - April 30, 2026\nDate,Account,Amount,Name\n04/15/2026,Uncategorized Expense,678,April vendor\n"}
+    page.locator("#file").set_input_files(march)
+    expect(page.locator("#msg")).to_contain_text("Loaded General ledger")
+    expect(page.locator("#meta")).to_contain_text("03/15/2026")
+    expect(page.locator("#client")).to_be_disabled()
+    expect(page.locator("#pe")).to_be_disabled()
+    page.select_option("#fCat","all")
+    page.select_option("#fSt","all")
+    note=page.locator("#findings input.note").first
+    note.fill("March working must remain")
+    note.press("Tab")
+    expect(page.locator("#saveStatus")).to_have_text("Saved to Neon",timeout=30000)
+    def manual_head(period):
+        return page.evaluate("""async period => {
+          const name='fictional test client';let h=5381;for(const c of name)h=(h*33+c.charCodeAt(0))|0;
+          const scope='manual-fictional-test-client-f'+(h>>>0).toString(36);
+          const x=await (await fetch('/api/db',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'get',path:'review-workspaces/'+scope+'/periods/'+period})})).json();
+          return x.data?.revision || null;
+        }""",period)
+    rev=manual_head("2026-03-31")
+    assert rev
+    page.locator("#file").set_input_files(april)
+    expect(page.locator("#msg")).to_contain_text("after the current review period 2026-03-31")
+    assert manual_head("2026-03-31")==rev
+    expect(page.locator("#meta")).to_contain_text("1 transactions")
+    assert page.input_value("#pe")=="2026-03-31"
+    expect(note).to_have_value("March working must remain")
+    page.screenshot(path=f"{OUT}/manual-period-rejected.png")
+    page.click("#newReviewHeader")
+    expect(page.locator("#newName")).to_have_value("Fictional Test Client")
+    expect(page.locator("#newPeriod")).to_have_value("2026-04-30")
+    page.click("#confirmNewReview")
+    expect(page.locator("#uploadContext")).to_contain_text("2026-04-30")
+    rev=manual_head("2026-03-31")
+    page.locator("#file").set_input_files(april)
+    expect(page.locator("#msg")).to_contain_text("Loaded General ledger")
+    expect(page.locator("#meta")).to_contain_text("04/15/2026")
+    expect(page.locator("#meta")).to_contain_text("1 transactions")
+    expect(page.locator("#findings input.note").first).not_to_have_value("March working must remain")
+    expect(page.locator("#saveStatus")).to_have_text("Saved to Neon",timeout=30000)
+    page.click("#newReview")
+    page.fill("#newPeriod","2026-03-31")
+    page.click("#confirmNewReview")
+    expect(page.locator("#newReviewError")).to_contain_text("A saved review exists")
+    page.click("#cancelNewReview")
+    page.fill("#manualName","Fictional Test Client")
+    page.fill("#manualPeriod","2026-03-31")
+    page.click("#manualOpen")
+    expect(page.locator("#msg")).to_contain_text("Saved review opened")
+    expect(page.locator("#findings input.note").first).to_have_value("March working must remain")
+    assert manual_head("2026-03-31")==rev
+    expect(page.locator("#meta")).to_contain_text("1 transactions")
+    expect(page.locator("#meta")).to_contain_text("03/15/2026")
+    print("7 March and April isolation, duplicate target rejection and saved notes verified")
+
+    # 8. sign out locks the API
     page.click("#qLogout")
     expect(page.locator("#gate")).to_be_visible()
     r = page.evaluate("fetch('/api/qbo/companies').then(r=>r.status)")

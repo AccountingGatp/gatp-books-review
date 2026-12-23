@@ -180,7 +180,7 @@ test('saved reconciliation round trips dates and checks without losing balance-s
   const a=E.parseRecon(input), saved=plain(E.encodeRecon(a)), b=E.decodeRecon(saved);
   assert.deepEqual(plain(E.encodeRecon(b)),saved);
   const bs=E.parseReport(financialGrid(F.bs,'bs',CO).grid,'bs');
-  const ctx={bs,periodEnd:new Date('2026-03-20T00:00:00Z')};
+  const ctx={bs,periodEnd:new Date('2026-03-31T00:00:00Z')};
   assert.deepEqual(plain(E.runRecon(a,{},ctx)),plain(E.runRecon(b,{},ctx)));
   assert.ok(E.runRecon(b,{},ctx).some(f=>f.check==='rec_behind'&&f.amount!=null));
   assert.throws(()=>E.decodeRecon({...saved,rows:[{account:'x',stmt:'2026-02-30'}]}),/invalid row/);
@@ -199,7 +199,7 @@ test('reconciliation uses the period-end balance, infers cards without a Type co
   assert.equal(chk.diff,Math.round((chk.books-950)*100)/100);
   const feb=E.reconAccounts(RC,{},{bs,periodEnd:new Date('2026-02-28T00:00:00Z')}).find(r=>r.account==='Checking');
   assert.notEqual(feb.books,chk.books);
-  const F2=E.runRecon(RC,{},{bs,periodEnd:pe,stmt:{[E.rkey('Checking')]:{bal:1000}}});
+  const F2=E.runRecon(RC,{},{bs,periodEnd:pe,stmt:{[E.rkey('Checking')]:{bal:1000,unc:0}}});
   assert.equal(F2.filter(f=>f.check==='rec_behind').length,1);
   assert.ok(F2.some(f=>f.check==='rec_diff'&&f.account==='Checking'));
 });
@@ -233,4 +233,50 @@ test('refresh identifies modified, new, unchanged and resolved without matching 
   assert.equal(changes.unchanged.length,1);
   assert.equal(changes.new.length,2);
   assert.equal(changes.resolved.length,3);
+});
+
+
+test('uploaded GL, monthly financials, and aging are bounded by explicit review end', () => {
+  const march=E.parseGrid([['Test Client'],['General Ledger'],['March 1 - March 31, 2026'],['Date','Account','Amount'],['03/15/2026','Checking',100]]);
+  const april=E.parseGrid([['Test Client'],['General Ledger'],['April 1 - April 30, 2026'],['Date','Account','Amount'],['04/15/2026','Checking',200]]);
+  const misleading=E.parseGrid([['Test Client'],['General Ledger'],['March 1 - April 30, 2026'],['Date','Account','Amount'],['03/15/2026','Checking',100]]);
+  assert.equal(E.reportEnd('gl',march),'2026-03-31');
+  assert.equal(E.reportEnd('gl',april),'2026-04-30');
+  assert.equal(E.reportEnd('gl',misleading),'2026-04-30');
+  assert.equal(E.periodIssues({gl:march},[],'2026-03-31').length,0);
+  assert.equal(E.periodIssues({gl:march},[{obj:april}],'2026-03-31').length,1);
+  const pl=E.parseReport([['Test Client'],['Profit and Loss'],['January - April 2026'],['','Jan 2026','Apr 2026'],['Income',1,2]],'pl');
+  assert.equal(E.reportEnd('pl',pl),'2026-04-30');
+  const ar=E.parseAging([['Test Client'],['A/R Aging Summary'],['As of April 15, 2026'],['Customer','Current','Total'],['Customer A',100,100]],'ar_aging');
+  assert.equal(E.reportEnd('ar_aging',ar),'2026-04-15');
+  assert.equal(E.periodIssues({pl,ar_aging:ar},[],'2026-03-31').length,2);
+});
+
+test('reconciliation excludes later statements and does not infer missing balance evidence', () => {
+  const bs=E.parseReport(financialGrid(F.bs,'bs',CO).grid,'bs');
+  const rc=E.parseRecon([['Account','Type','Statement ending date','Reconciled on'],['Checking','Bank','2026-02-28','2026-03-03'],['Checking','Bank','2026-04-30','2026-05-03'],['Amex','Credit Card','2026-04-15','2026-04-17']]);
+  const pe=new Date('2026-03-31T00:00:00Z');
+  const rows=E.reconAccounts(rc,{}, {bs,periodEnd:pe,stmt:{checking:{bal:1000}}});
+  const chk=rows.find(x=>x.account==='Checking'),amex=rows.find(x=>x.account==='Amex');
+  assert.equal(chk.status,'behind');
+  assert.equal(chk.stmt.toISOString().slice(0,10),'2026-02-28');
+  assert.equal(chk.diff,null);
+  assert.equal(chk.ok,false);
+  assert.equal(amex.status,'future');
+  assert.equal(amex.stmt,null);
+  const partial=E.reconAccounts(rc,{}, {bs,periodEnd:new Date('2026-03-20T00:00:00Z')});
+  assert.equal(partial.find(x=>x.account==='Checking').books,null);
+  const dated=E.parseReport([['Client'],['Balance Sheet'],['','March 20, 2026'],['Assets'],['Bank Accounts'],['Checking',100]],'bs');
+  assert.equal(E.bsCol(dated,new Date('2026-03-20T00:00:00Z')),0);
+  assert.equal(E.bsCol(dated,pe),-1);
+});
+
+test('a variance against the second prior month independently triggers the highlight', () => {
+  const cols=[{key:'2026-01'},{key:'2026-02'},{key:'2026-03'}];
+  const c=E.chg([1000,9500,10000],2,E.DEF,'pl',cols);
+  assert.equal(c.hit1,false);
+  assert.equal(c.hit2,true);
+  assert.equal(c.d2,9000);
+  assert.equal(c.p2,9);
+  assert.equal(E.chg([0,0,10000],2,E.DEF,'pl',cols).p1,null);
 });
