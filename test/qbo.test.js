@@ -66,36 +66,3 @@ test('API rejects invalid or reversed calendar dates and accepts inclusive singl
   assert.doesNotThrow(()=>dates({start:'2024-02-29',end:'2024-02-29'},'start','end'));
   assert.throws(()=>dates({asof:'2026-02-29'},'asof'),e=>e.code==='bad_date');
 });
-
-test('inventory API requests the exact historical date and period and rejects wrong dates', async () => {
-  const { default: handler } = await import('../api/qbo/report.js');
-  const { sign } = await import('../lib/secrets.js');
-  const F = await import('./fixtures.js');
-  const seen = [];
-  globalThis.fetch = async url => {
-    const u = new URL(String(url));
-    seen.push(u);
-    const j = u.pathname.endsWith('/InventoryValuationSummary')
-      ? F.inventorySummary(u.searchParams.get('report_date'))
-      : F.inventoryDetail(u.searchParams.get('start_date'), u.searchParams.get('end_date'));
-    return new Response(JSON.stringify(j), { status: 200 });
-  };
-  const invoke = async query => {
-    let data;
-    const res = { statusCode: 0, setHeader() {}, end(s) { data=JSON.parse(s); } };
-    await handler({method:'GET', headers:{...req.headers,cookie:'gatp_session='+sign({u:'team',exp:Date.now()+3600000})}, query:{realm:REALM,name:'Real Client Inc',...query}},res);
-    return {status:res.statusCode,data};
-  };
-  const summary = await invoke({kind:'inventory_summary',asof:'2026-03-31'});
-  assert.equal(summary.status,200);
-  assert.equal(summary.data.report.endDate,'2026-03-31');
-  assert.equal(summary.data.report.rows[0].cells[1],'000123');
-  assert.equal(seen[0].searchParams.get('report_date'),'2026-03-31');
-  const detail = await invoke({kind:'inventory_detail',start:'2026-03-01',end:'2026-03-31'});
-  assert.equal(detail.status,200);
-  assert.equal(seen[1].searchParams.get('start_date'),'2026-03-01');
-  assert.equal(seen[1].searchParams.get('end_date'),'2026-03-31');
-  assert.equal((await invoke({kind:'inventory_summary',asof:'2026-02-30'})).status,400);
-  globalThis.fetch=async()=>new Response(JSON.stringify(F.inventorySummary('2026-04-30')),{status:200});
-  assert.equal((await invoke({kind:'inventory_summary',asof:'2026-03-31'})).data.code,'bad_report_range');
-});

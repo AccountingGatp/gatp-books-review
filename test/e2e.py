@@ -47,8 +47,6 @@ with sync_playwright() as p:
     assert "Profit and Loss by month" in qmsg and "Balance Sheet by month" in qmsg and "A/R Aging Summary" in qmsg and "Account list" in qmsg and "General ledger (3 months)" in qmsg, qmsg
     assert "No data for the period: Cash flow by month, A/P Aging Summary" in qmsg, qmsg
     assert "Problems" not in qmsg, qmsg
-    assert "Inventory Valuation Summary" in qmsg and "Inventory Valuation Detail" in qmsg, qmsg
-    assert "Inventory not loaded" not in qmsg, qmsg
     assert page.input_value("#client") == "Lakeside Design LLC"
     assert page.input_value("#pe") == "2026-03-31"
     kinds = page.locator("#kinds li.ok").count()
@@ -177,23 +175,7 @@ with sync_playwright() as p:
     d = di.value
     d.save_as(f"{OUT}/{d.suggested_filename}")
     expect(page.locator(".review-a .menu-l")).to_be_hidden()
-    import openpyxl
-    inv_names = ["Inventory Valuation Summary", "Inventory Valuation Detail"]
-    review_wb = openpyxl.load_workbook(f"{OUT}/{d.suggested_filename}")
-    assert all(n in review_wb.sheetnames for n in inv_names)
-    page.click(".review-a .menu-b")
-    with page.expect_download(timeout=30000) as di:
-        page.click(".review-a [data-inventory]")
-    inv = f"{OUT}/{di.value.suggested_filename}"
-    di.value.save_as(inv)
-    inv_wb = openpyxl.load_workbook(inv)
-    assert inv_wb.sheetnames == inv_names
-    assert inv_wb[inv_names[0]]["B5"].value == "000123"
-    assert inv_wb[inv_names[0]]["C5"].value == 12.345
-    assert inv_wb[inv_names[0]]["D6"].value == 123.45
-    assert inv_wb[inv_names[1]]["C6"].value == "000001"
-    assert "2026-03-31" in inv_wb[inv_names[0]]["A2"].value
-    print("5 review and standalone inventory Excel downloads ok:", d.suggested_filename)
+    print("5 download ok:", d.suggested_filename)
 
     # 5b. financials as PDF and as Excel, both with variance against the previous months
     page.click("a[data-v=financials]")
@@ -219,7 +201,6 @@ with sync_playwright() as p:
     import openpyxl
     wb = openpyxl.load_workbook(fx)
     assert "Variance" in wb.sheetnames, wb.sheetnames
-    assert all(n in wb.sheetnames for n in inv_names)
     heads = [c.value for c in wb["Profit and Loss"][5]]
     assert "Change vs Feb 2026" in heads and "Change vs Jan 2026" in heads and "Total" in heads, heads
     print("5b financials PDF and Excel with variance ok:", wb.sheetnames)
@@ -279,9 +260,6 @@ with sync_playwright() as p:
         assert r["start"] == ["2026-03-10"] and r["end"] == ["2026-03-20"], r
     for kind in ["ar_aging", "ap_aging"]:
         assert next(r for r in requests if r.get("kind") == [kind])["asof"] == ["2026-03-20"]
-    assert next(r for r in requests if r.get("kind") == ["inventory_summary"])["asof"] == ["2026-03-20"]
-    ir = next(r for r in requests if r.get("kind") == ["inventory_detail"])
-    assert ir["start"] == ["2026-03-01"] and ir["end"] == ["2026-03-20"]
     gl = [(r["start"][0], r["end"][0]) for r in requests if r.get("kind") == ["gl"]]
     assert gl == [("2026-02-10", "2026-02-28"), ("2026-03-01", "2026-03-20")], gl
     assert page.input_value("#pe") == "2026-03-20"

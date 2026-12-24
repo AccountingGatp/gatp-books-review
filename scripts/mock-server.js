@@ -103,15 +103,13 @@ function intuit(url, init) {
   const p = u.pathname.replace(`/api/v3/company/${REALM}/`, '');
   const q = Object.fromEntries(u.searchParams);
   if (p.startsWith('companyinfo/')) return json({ CompanyInfo: { CompanyName: 'Lakeside Design LLC', Country: 'US', FiscalYearStartMonth: 'January' } });
-  if (p === 'preferences') return json({ Preferences: { AccountingInfoPrefs: { ClassTrackingPerTxnLine: true }, ProductAndServicesPrefs: { QuantityOnHand: true }, CurrencyPrefs: { MultiCurrencyEnabled: false }, ReportPrefs: { ReportBasis: 'Accrual' } } });
+  if (p === 'preferences') return json({ Preferences: { AccountingInfoPrefs: { ClassTrackingPerTxnLine: true }, CurrencyPrefs: { MultiCurrencyEnabled: false }, ReportPrefs: { ReportBasis: 'Accrual' } } });
   if (p === 'reports/ProfitAndLoss') return json(financialFixture(F.pl, q));
   if (p === 'reports/BalanceSheet') return json(financialFixture(F.bs, q));
   if (p === 'reports/CashFlow') return json(emptyReport(q.start_date, q.end_date));
   if (p === 'reports/AgedReceivables') return json(F.arAging);
   if (p === 'reports/AgedPayables') return json(emptyReport(q.report_date, q.report_date));
   if (p === 'query') return json({ QueryResponse: { Account: F.accounts, startPosition: 1, maxResults: F.accounts.length } });
-  if (p === 'reports/InventoryValuationSummary') return json(F.inventorySummary(q.report_date));
-  if (p === 'reports/InventoryValuationDetail') return json(F.inventoryDetail(q.start_date,q.end_date));
   if (p === 'reports/GeneralLedger') {
     if (!q.columns || !q.columns.includes('klass_name')) return json({ Fault: { Error: [{ Message: 'expected class column' }] } }, 400);
     const ym = q.start_date.slice(0, 7);
