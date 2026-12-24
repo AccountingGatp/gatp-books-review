@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine as E, plain } from './engine.js';
 import * as F from './fixtures.js';
-import { financialGrid, agingGrid, glGrid, accountListGrid, glColumns } from '../lib/convert.js';
+import { financialGrid, agingGrid, glGrid, accountListGrid, glColumns, inventoryGrid } from '../lib/convert.js';
 
 const CO = 'Lakeside Design LLC';
 
@@ -279,4 +279,27 @@ test('a variance against the second prior month independently triggers the highl
   assert.equal(c.d2,9000);
   assert.equal(c.p2,9);
   assert.equal(E.chg([0,0,10000],2,E.DEF,'pl',cols).p1,null);
+});
+
+test('inventory summary preserves leading-zero SKU, decimal quantities, real valuation and total', () => {
+  const date='2026-03-31';
+  const r=inventoryGrid(F.inventorySummary(date),'inventory_summary',CO,{end:date});
+  assert.deepEqual(r.rows[0].cells,['Widget','000123',12.345,123.45,10]);
+  assert.equal(r.rows[1].type,'total');
+  assert.equal(r.rows[1].cells[3],123.45);
+  assert.equal(r.endDate,date);
+  assert.equal(r.empty,false);
+});
+test('inventory detail retains sections, document numbers, transaction and totals', () => {
+  const start='2026-03-01',end='2026-03-31';
+  const r=inventoryGrid(F.inventoryDetail(start,end),'inventory_detail',CO,{start,end});
+  assert.deepEqual(r.rows.map(x=>x.type),['section','data','total']);
+  assert.equal(r.rows[1].cells[2],'000001');
+  assert.equal(r.rows[1].cells[4],12.345);
+  assert.equal(r.rows[2].cells[8],123.45);
+  assert.equal(r.startDate,start);
+  assert.equal(inventoryGrid({Rows:{}},'inventory_detail',CO,{start,end}).empty,true);
+  const saved=E.unpackWorkspace(E.packWorkspace({rep:{inventory_detail:r}}));
+  assert.deepEqual(plain(saved.rep.inventory_detail),r);
+  assert.equal(E.periodIssues(saved.rep,[],'2026-03-20').length,1);
 });

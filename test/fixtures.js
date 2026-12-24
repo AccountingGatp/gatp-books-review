@@ -140,3 +140,27 @@ export const accounts = [
   { Name: 'Interest Income', FullyQualifiedName: 'Interest Income', AccountType: 'Other Income', AccountSubType: 'InterestEarned', CurrentBalance: 0, Active: true },
   { Name: 'Amex', FullyQualifiedName: 'Amex', AccountType: 'Credit Card', AccountSubType: 'CreditCard', CurrentBalance: 3800, Active: true },
 ];
+
+export function inventorySummary(asOf) {
+  const cd = cells => cells.map(value => ({ value }));
+  return {
+    Header: { ReportName: 'InventoryValuationSummary', EndPeriod: asOf, Currency: 'USD', Option: [{ Name: 'report_date', Value: asOf }] },
+    Columns: { Column: ['','SKU','Qty','Asset Value','Avg Cost'].map((ColTitle,i)=>({ColTitle,ColType:i===0?'ProductsAndService':'Money'})) },
+    Rows: { Row: [
+      { ColData: cd(['Widget','000123','12.345','123.45','10.00']) },
+      { ColData: cd(['TOTAL','','','123.45','']), group:'GrandTotal' },
+    ] },
+  };
+}
+export function inventoryDetail(start,end) {
+  const cd = cells => cells.map(value => ({ value }));
+  return {
+    Header: { ReportName: 'InventoryValuationDetail', StartPeriod: start, EndPeriod: end, Currency: 'USD' },
+    Columns: { Column: ['Date','Transaction Type','Num','Name','Qty','Rate','FIFO Cost','Qty On Hand','Asset Value'].map(ColTitle=>({ColTitle})) },
+    Rows: { Row: [{
+      Header: { ColData: cd(['Widget']) },
+      Rows: { Row: [{ ColData: cd([start,'Bill','000001','Supplier','12.345','10.00','123.45','12.345','123.45']) }] },
+      Summary: { ColData: cd(['Total for Widget','','','','12.345','','123.45','12.345','123.45']) },
+    }] },
+  };
+}

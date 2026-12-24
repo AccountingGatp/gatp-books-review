@@ -457,9 +457,10 @@ details.rule summary .note-s{font-weight:400;margin-left:4px}
           <label class="fld" id="qFinCustom" hidden>Financial reports – From date<input id="qFinFrom" type="date" min="1901-01-01" disabled></label>
           <label class="fld">General ledger<select id="qGl"><option value="month">Period month only</option><option value="3">Last 3 months</option><option value="ytd" selected>Calendar year to date</option><option value="12">Last 12 months</option><option value="custom">Custom date range</option></select></label>
           <label class="fld" id="qGlCustom" hidden>General ledger – From date<input id="qGlFrom" type="date" min="1901-01-01" disabled></label>
-          <p class="note-s" id="qRangeHint">Both ranges end on the period end date above. Aging uses that same date.</p>
+          <p class="note-s" id="qRangeHint">Both ranges end on the period end date above. Aging and inventory valuation use that same date.</p>
         </div>
       </details>
+      <p class="note-s">Inventory valuation summary and period-month detail are pulled for inventory-enabled companies when available.</p>
       <button type="button" class="pri big" id="qPull" disabled>Pull reports</button>
       <div class="inline"><button type="button" id="qRefresh" disabled>Refresh from QuickBooks</button><button type="button" id="qOpen" disabled>Open saved review</button></div>
       <p class="note-s" id="workspaceInfo" role="status" aria-live="polite"></p>
@@ -522,6 +523,7 @@ details.rule summary .note-s{font-weight:400;margin-left:4px}
         <button type="button" role="menuitem" data-pdf><b>Financials · PDF</b><small>Client-ready statements with variance, charts and metrics</small></button>
         <button type="button" role="menuitem" data-fin><b>Financials · Excel</b><small>Statements by month with variance columns, variance sheet, GL</small></button>
         <button type="button" role="menuitem" data-xl><b>Review workbook · Excel</b><small>Findings, client questions, aging, reconciliation, 1099s</small></button>
+        <button type="button" role="menuitem" data-inventory hidden><b>Inventory · Excel</b><small>Inventory valuation summary and detail</small></button>
       </div></div>
       <span id="saveStatus" class="note-s" role="status" aria-live="polite"></span>
       <button type="button" id="newReviewHeader">Start new review</button><button id="saveBtn" type="button" class="pri" disabled>Save review</button>
@@ -602,6 +604,7 @@ details.rule summary .note-s{font-weight:400;margin-left:4px}
         <button type="button" role="menuitem" data-pdf><b>Financials · PDF</b><small>Client-ready statements with variance, charts and metrics</small></button>
         <button type="button" role="menuitem" data-fin><b>Financials · Excel</b><small>Statements by month with variance columns, variance sheet, GL</small></button>
         <button type="button" role="menuitem" data-xl><b>Review workbook · Excel</b><small>Findings, client questions, aging, reconciliation, 1099s</small></button>
+        <button type="button" role="menuitem" data-inventory hidden><b>Inventory · Excel</b><small>Inventory valuation summary and detail</small></button>
       </div></div>
       </div>
     </div>
@@ -622,6 +625,7 @@ details.rule summary .note-s{font-weight:400;margin-left:4px}
       <label class="row note-s"><input type="checkbox" id="incRec" checked style="width:20px;height:20px"> Include the bank and credit card reconciliation section (including missing evidence)</label>
       <label class="row note-s"><input type="checkbox" id="incVend" checked style="width:20px;height:20px"> Include the vendor list (payees and the accounts they are coded to)</label>
       <label class="row note-s"><input type="checkbox" id="incGL" checked style="width:20px;height:20px"> Include the general ledger (every line, grouped by account, with running balances)</label>
+      <label class="row note-s" id="incInventoryRow" hidden><input type="checkbox" id="incInventory" checked style="width:20px;height:20px"> Include inventory valuation reports (Excel only, matching the selected statement end date)</label>
       <div id="uncatPick"></div>
     </details>
     <div id="metrics"></div>
@@ -1512,6 +1516,20 @@ function statement(wb,E,R,kind,D){
   ws.views=[{state:'frozen',xSplit:1,ySplit:hr}];
   return ws;
 }
+const inventorySheetName=r=>r.title==='Inventory Valuation Summary'?'Inventory Valuation Summary':'Inventory Valuation Detail';
+function appendInventory(wb,reports=[]){
+  for(const r of reports){
+    const ws=wb.addWorksheet(inventorySheetName(r),{properties:{tabColor:{argb:'FF00B894'}}});
+    title(ws,r.company+' – '+r.title,(r.startDate?r.startDate+' to '+r.endDate:'As of '+r.endDate)+(r.currency?' · '+r.currency:'')+' · QuickBooks Online');
+    header(ws,4,r.labels,{left:r.labels.map((_,i)=>r.numeric[i]?-1:i)});
+    r.labels.forEach((h,i)=>{const c=ws.getColumn(i+1);c.width=i===0?34:r.numeric[i]?18:Math.max(16,Math.min(32,h.length+5));if(r.numeric[i])c.numFmt='#,##0.00######;(#,##0.00######);0.00'});
+    for(const x of r.rows){
+      const row=ws.addRow([]);x.cells.forEach((v,i)=>{row.getCell(i+1).value=v});
+      row.eachCell({includeEmpty:true},(c,i)=>{c.font={size:10,bold:x.type!=='data'};c.alignment={vertical:'top',horizontal:typeof c.value==='number'?'right':'left'};if(x.type==='section')c.fill={type:'pattern',pattern:'solid',fgColor:{argb:SOFT}};if(x.type==='total')c.border={top:thin}});
+    }
+    ws.views=[{state:'frozen',ySplit:4}];
+  }
+}
 function build(ExcelJS,E,D){
   const wb=new ExcelJS.Workbook();wb.creator='GATP Books Review';wb.created=new Date();
   // Summary
@@ -1565,6 +1583,7 @@ function build(ExcelJS,E,D){
     table(nc,4,[{h:'Date',w:12,align:'left'},{h:'Type',w:16,align:'left'},{h:'Num',w:12,align:'left'},{h:'Name',w:28,align:'left',wrap:true},{h:'Account',w:40,align:'left',wrap:true},{h:'Memo',w:50,align:'left',wrap:true},{h:'Amount',w:15,fmt:NUM}],D.noclass.map(t=>[E.fmtD(t.date),t.type,t.num,t.name,t.account,t.memo,t.nat]))}
   if(D.accounts.length){const a=wb.addWorksheet('GL accounts');title(a,'General ledger accounts','Type used by the checks and where it came from');
     table(a,4,[{h:'Account',w:44,align:'left'},{h:'Type',w:26,align:'left'},{h:'Type source',w:24,align:'left'},{h:'Transactions',w:14,fmt:INT},{h:'Ending balance',w:18,fmt:NUM}],D.accounts.map(x=>[x.name,x.label,x.src,x.n,x.end]))}
+  appendInventory(wb,D.inventory);
   return wb;
 }
 // charts drawn on canvas for the workbook (browser only)
@@ -1682,6 +1701,7 @@ function buildFinancials(ExcelJS,E,D){
   if(D.uncat)add('Uncategorized',`${D.uncat.lines.length} transactions to be classified, with the bank or card each came from · please add a comment for each`);
   if(D.vendors&&D.vendors.length)add('Vendor list',`${D.vendors.length} payees and the accounts they are coded to`);
   if(D.gl&&D.gl.length)add('General Ledger',`${D.gl.length} lines, ${E.fmtD(D.glFrom)} to ${E.fmtD(D.glTo)}`);
+  for(const inv of D.inventory||[])add(inventorySheetName(inv),inv.startDate?'Inventory movements for '+inv.startDate+' to '+inv.endDate:'Inventory valuation as of '+inv.endDate);
   if(D.pl){const ti=D.pl.rows.find(x=>/^total (income|revenue)$/i.test(x.name)),ni=D.pl.rows.find(x=>/^net income$/i.test(x.name));const L=D.pl.cols.length-1;
     r++;cv.getCell(`B${r}`).value='Highlights';cv.getCell(`B${r}`).font={bold:true,size:12};r++;
     const kv=(k,v)=>{cv.getCell(`B${r}`).value=k;cv.getCell(`B${r}`).font={size:10};const c=cv.getCell(`C${r}`);c.value=v;c.numFmt=NUM;c.font={size:10,bold:true};c.alignment={horizontal:'left'};r++};
@@ -1738,9 +1758,10 @@ function buildFinancials(ExcelJS,E,D){
       let sum=0;for(const t of (ls||[]).sort((x,y)=>x.date-y.date||x.i-y.i)){bal+=t.nat;sum+=t.nat;ws.getRow(r).values=[E.fmtD(t.date),t.type,t.num,t.name,t.memo,...(hasCls?[t.cls]:[]),t.split,Math.round(t.nat*100)/100,Math.round(bal*100)/100];r++}
       const tr=ws.getRow(r);tr.getCell(1).value=`Total ${a.name}`;tr.getCell(1).font={bold:true,size:10};tr.getCell(ai).value=Math.round(sum*100)/100;tr.getCell(ai).font={bold:true,size:10};tr.getCell(bi).value=Math.round(bal*100)/100;tr.getCell(bi).font={bold:true,size:10};for(let k=1;k<=cols.length;k++)tr.getCell(k).border={top:{style:'thin',color:{argb:INK}}};r+=2}
     ws.views=[{state:'frozen',ySplit:hr}];}
+  appendInventory(wb,D.inventory);
   return wb;
 }
-return {build,buildFinancials,lineChartPNG,barsPNG,hbarPNG,ruleText,varianceLines};
+return {build,buildFinancials,appendInventory,lineChartPNG,barsPNG,hbarPNG,ruleText,varianceLines};
 })();
 
 </script>
@@ -1892,11 +1913,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const CATS={coding:'Coding',bs:'Balance sheet (GL)',anom:'Duplicates & anomalies',flux:'Financials',aging:'AR & AP',recon:'Reconciliation',t99:'1099 prep'};
 const SRC={manual:'Set manually',list:'From account list',report:'From P&L / Balance Sheet',auto:'Guessed from name'};
 const NEEDS={coding:'gl',bs:'gl',anom:'gl',flux:'fin',aging:'aging',recon:'recon',t99:'gl'};
-const KINDS={gl:'General ledger',pl:'Profit and Loss by month',bs:'Balance Sheet by month',cf:'Cash flow by month',ar_aging:'A/R Aging Summary',ap_aging:'A/P Aging Summary',recon:'Reconciliation summary',coa:'Account list'};
-const HOW={gl:'One or several GL exports (they are merged); add the Class column to check classes',cf:'Statement of Cash Flows, columns by Months',ar_aging:'As of the period end',ap_aging:'As of the period end',pl:'columns by Months, accrual basis',bs:'columns by Months, accrual basis',recon:'Accounting → Reconcile → Summary; CSV or Excel with Account, Type, Statement ending date and Reconciled on',coa:'Chart of accounts, Run report (gives exact account types)'};
+const KINDS={gl:'General ledger',pl:'Profit and Loss by month',bs:'Balance Sheet by month',cf:'Cash flow by month',ar_aging:'A/R Aging Summary',ap_aging:'A/P Aging Summary',recon:'Reconciliation summary',coa:'Account list',inventory_summary:'Inventory Valuation Summary',inventory_detail:'Inventory Valuation Detail'};
+const HOW={gl:'One or several GL exports (they are merged); add the Class column to check classes',cf:'Statement of Cash Flows, columns by Months',ar_aging:'As of the period end',ap_aging:'As of the period end',pl:'columns by Months, accrual basis',bs:'columns by Months, accrual basis',recon:'Accounting → Reconcile → Summary; CSV or Excel with Account, Type, Statement ending date and Reconciled on',coa:'Chart of accounts, Run report (gives exact account types)',inventory_summary:'Pulled from QuickBooks when inventory tracking is enabled',inventory_detail:'Pulled for the review month when available'};
 const ST={open:'Open',client:'Ask client',fixed:'Fixed in books',ignored:'Ignore (OK as is)'};
 const QGROUPS=[['Transactions we need details on',['uncat','misc','xfer','personal','capx','payee','negexp','vendor','dup','large','round','future']],['Month-over-month changes',['flux_pl','flux_missing','flux_new','flux_margin','flux_bs','bs_growth','bs_stale','bs_neg','bs_clear']],['Balances to confirm',['bankconf']],['Statements for reconciliation',['rec_diff','rec_behind','rec_never','rec_lag']],['Receivables and payables',['ar_old','ar_credit','ar_unapplied','ap_old','ap_credit','ap_unapplied','aging_share','stale_ar','credit_ar','stale_ap','credit_ap']],['Cash flow',['cf_ocf']],['Recurring payments',['recur']],['W-9 forms for 1099s',['t99_w9']],['Other items',['neg','ufunds','clearing','liabgrow','basis','bs_tie','bs_ni','bs_dep','cf_tie','cf_ni','aging_tie','noclass']]];
-const blankReports=()=>({gl:null,pl:null,bs:null,cf:null,ar_aging:null,ap_aging:null,recon:null,coa:null});
+const blankReports=()=>({gl:null,pl:null,bs:null,cf:null,ar_aging:null,ap_aging:null,recon:null,coa:null,inventory_summary:null,inventory_detail:null});
 let st={rep:blankReports(),files:{},company:'',model:null,findings:[],status:{},note:{},qtext:{},overrides:{},settings:{...E.DEF},hist:null,histReviews:[],sample:false,expanded:{},filter:{cat:'all',sev:'all',st:'open',q:''},onlyFlag:true,glParts:[],t99:{},t99Show:'need',agSort:'total',agOnly:false,ncScope:'pl',ncQ:'',vQ:'',vShow:'all',finStmt:'pl',finKey:null,finShow:'all',finOpen:null};
 let db=null,dl=null;
 st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.loadingFiles=false;st.saving=false;st.stmtBal={};
@@ -1909,7 +1930,8 @@ function setInputsFromSettings(){document.querySelectorAll('[data-set]').forEach
 function peDate(){const v=$('#pe').value;if(!v)return null;const [y,m,d]=v.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))}
 function isoD(d){return d?d.toISOString().slice(0,10):''}
 function hasAny(){const r=st.rep;return Object.values(r).some(Boolean)}
-function renderKinds(){$('#kinds').innerHTML=Object.keys(KINDS).map(k=>`<li class="${st.rep[k]?'ok':''}"><b>${KINDS[k]}</b><span>${st.rep[k]?esc(st.files[k]):esc(HOW[k])}</span></li>`).join('')}
+const inventoryReports=(end=$('#pe').value)=>['inventory_summary','inventory_detail'].map(k=>st.rep[k]).filter(r=>r&&r.endDate===end);
+function renderKinds(){$('#kinds').innerHTML=Object.keys(KINDS).filter(k=>!k.startsWith('inventory_')||st.rep[k]).map(k=>`<li class="${st.rep[k]?'ok':''}"><b>${KINDS[k]}</b><span>${st.rep[k]?esc(st.files[k]):esc(HOW[k])}</span></li>`).join('')}
 function resetAll(){document.body.classList.remove('has-data');st.glParts=[];st.t99={};st.rep=blankReports();st.files={};st.company='';st.realm=null;st.reconBinding=null;st.reconDirty=false;st.reconSavedAt=null;st.status={};st.note={};st.qtext={};st.expanded={};st.hist=null;st.histReviews=[];st.overrides={};st.finKey=null;st.finOpen=null;st.stmtBal={};st.stmtDirty=false;st.stmtCtx=null;st.model=null;st.findings=[];st.wsRevision=null;st.wsDirty=false;st.wsChanges=null;st.wsVersions=[];st.lastRefresh=null;st.wsRanges=null;st.manualDraft=false;st.settings={...E.DEF};setInputsFromSettings();$('#reviewer').value='';$('#client').value='';$('#pe').value='';updateReviewControls()}
 function parseReportObject(kind,grid){
   return kind==='gl'?E.parseGrid(grid):kind==='recon'?E.parseRecon(grid):kind==='coa'?E.parseAccountList(grid):kind==='ar_aging'||kind==='ap_aging'?E.parseAging(grid,kind):E.parseReport(grid,kind);
@@ -2241,7 +2263,7 @@ function finData(){
   const fr=finReps();const through=finThrough(fr);
   let uncat=null;if(st.model){const acc=uncatSelected();const pay=E.payAccounts(st.model);uncat={accounts:acc,lines:st.model.txns.filter(t=>acc.includes(t.account)).map(t=>({...t,pay:pay(t)}))}}
   const metrics=E.computeMetrics(fr);const rec=$('#incRec').checked?reconExport(through):[];
-  return {company:st.company||$('#client').value.trim()||'Client',periodLabel:E.fmtD(through),periodIso:isoD(through)||'period',periodLong:through?through.toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}):'',settings:{...E.DEF,...st.settings},basis:(fr.pl&&fr.pl.basis)||(fr.bs&&fr.bs.basis)||'',pl:fr.pl,bs:fr.bs,cf:fr.cf,incCf:$('#incCf').checked,uncat,metrics,metricCharts:metricCharts(metrics),recon:rec,incRec:$('#incRec').checked,reconSource:reconSourceText(through),vendors:st.model&&$('#incVend').checked?E.vendorList(st.model):null,gl:st.model&&$('#incGL').checked?st.model.txns:null,glAccts:st.model?st.model.accts:[],glFrom:st.model&&st.model.minDate,glTo:st.model&&st.model.maxDate};
+  return {company:st.company||$('#client').value.trim()||'Client',periodLabel:E.fmtD(through),periodIso:isoD(through)||'period',periodLong:through?through.toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}):'',settings:{...E.DEF,...st.settings},basis:(fr.pl&&fr.pl.basis)||(fr.bs&&fr.bs.basis)||'',pl:fr.pl,bs:fr.bs,cf:fr.cf,incCf:$('#incCf').checked,uncat,metrics,metricCharts:metricCharts(metrics),recon:rec,incRec:$('#incRec').checked,reconSource:reconSourceText(through),vendors:st.model&&$('#incVend').checked?E.vendorList(st.model):null,gl:st.model&&$('#incGL').checked?st.model.txns:null,glAccts:st.model?st.model.accts:[],glFrom:st.model&&st.model.minDate,glTo:st.model&&st.model.maxDate,inventory:$('#incInventory').checked?inventoryReports(isoD(through)):[]};
 }
 async function buildFinXlsx(){
   const ExcelJS=await loadExcelJS();const D=finData();
@@ -2388,7 +2410,7 @@ async function buildXlsx(){
       reports:Object.keys(KINDS).filter(k=>st.rep[k]).map(k=>({kind:KINDS[k],file:st.files[k]})),counts,
       findings:st.findings.map(f=>({area:CATS[f.cat],check:E.CHECKS[f.check].t,sev:sevT[f.sev],status:ST[statusOf(f)],date:E.fmtD(f.date),name:f.name||'',account:f.account||'',amount:f.amount??null,detail:f.detail,note:st.note[f.id]||''})),
       questions:qList().map(f=>({group:(QGROUPS.find(g=>g[1].includes(f.check))||['Other'])[0],text:qText(f),account:f.account||'',amount:f.amount??null})),
-      t99:st.model?E.ten99(st.model,st.settings,st.t99):null,cf:fr.cf,ar:st.rep.ar_aging,ap:st.rep.ap_aging,noclass:st.model&&st.model.hasClass?E.noClassLines(st.model,st.ncScope):[],ncScope:st.ncScope,recon:recRows,reconSource:reconSourceText(),vendors:st.model?E.vendorList(st.model):[],accounts:st.model?st.model.accts.map(a=>({name:a.name,label:a.label,src:SRC[a.src]||'',n:a.n,end:a.end})):[],charts:chartImages(fr)};
+      t99:st.model?E.ten99(st.model,st.settings,st.t99):null,cf:fr.cf,ar:st.rep.ar_aging,ap:st.rep.ap_aging,noclass:st.model&&st.model.hasClass?E.noClassLines(st.model,st.ncScope):[],ncScope:st.ncScope,recon:recRows,reconSource:reconSourceText(),vendors:st.model?E.vendorList(st.model):[],accounts:st.model?st.model.accts.map(a=>({name:a.name,label:a.label,src:SRC[a.src]||'',n:a.n,end:a.end})):[],charts:chartImages(fr),inventory:inventoryReports()};
     const wb=XlsxExport.build(ExcelJS,E,D);const buf=await wb.xlsx.writeBuffer();
     return {buf,name:(slug(D.client||D.company)||'client')+'-review-'+($('#pe').value||'period')+'.xlsx'};
 }
@@ -2430,6 +2452,16 @@ async function downloadExcel(btn){
   try{lastXl=await buildXlsx()}catch(e){toast('Could not build the workbook: '+(e&&e.message||'unknown error'),'err');busy(btn,false);return}
   busy(btn,false);await saveXl(lastXl);
 }
+async function downloadInventory(btn){
+  const reports=inventoryReports();
+  if(!reports.length){toast('No inventory report is loaded for this review period. Pull reports from QuickBooks first.','err');return}
+  if(!dl){toast('File downloads are not available in this view.','err');return}
+  busy(btn,true);
+  try{const ExcelJS=await loadExcelJS();const wb=new ExcelJS.Workbook();wb.creator='GATP Solutions';XlsxExport.appendInventory(wb,reports);await saveXl({buf:await wb.xlsx.writeBuffer(),name:(slug(st.company||$('#client').value)||'client')+'-inventory-'+$('#pe').value+'.xlsx'})}
+  catch(e){toast('Could not build the inventory workbook: '+e.message,'err')}
+  finally{busy(btn,false)}
+}
+document.querySelectorAll('[data-inventory]').forEach(b=>b.addEventListener('click',()=>downloadInventory(b)));
 document.querySelectorAll('[data-xl]').forEach(b=>b.addEventListener('click',()=>downloadExcel(b)));
 document.querySelectorAll('[data-fin]').forEach(b=>b.addEventListener('click',()=>downloadFin(b)));
 document.querySelectorAll('[data-pdf]').forEach(b=>b.addEventListener('click',()=>downloadPdf(b)));
@@ -2483,6 +2515,9 @@ const sameReconContext=(a,b)=>!!(a&&b&&a.scope===b.scope&&a.period===b.period);
 const reconPath=c=>'reconciliations/'+c.scope+'/periods/'+c.period;
 function updateReviewControls(){
   const busy=st.loadingFiles||st.saving||(typeof Q!=='undefined'&&Q.busy);
+  const inv=inventoryReports().length>0;
+  document.querySelectorAll('[data-inventory]').forEach(b=>{b.hidden=!inv;b.disabled=busy});
+  $('#incInventoryRow').hidden=!inv;
   $('#file').disabled=busy;
   $('#saveBtn').disabled=busy||!hasAny();
   $('#client').disabled=busy||!!st.realm||!!st.wsRevision||!!st.manualDraft;$('#pe').disabled=busy||!!st.realm||!!st.wsRevision||!!st.manualDraft;
@@ -2707,7 +2742,7 @@ $('#saveBtn').addEventListener('click',async()=>{
     const ent=Object.entries(items);if(ent.length>1500){ent.sort((a,b)=>(b[1].t||0)-(a[1].t||0));items=Object.fromEntries(ent.slice(0,1500))}
     await withTimeout(sref.set({items,updatedAt:now}));
     const cnt=s=>st.findings.filter(f=>statusOf(f)===s).length;
-    await withTimeout(db.collection('clients/'+key+'/reviews').add({period,at:now,reviewer:by,files:Object.values(st.files).join(', ').slice(0,400),kinds:Object.keys(KINDS).filter(k=>st.rep[k]).map(k=>({gl:'GL',pl:'P&L',bs:'BS',cf:'Cash flow',ar_aging:'A/R aging',ap_aging:'A/P aging',recon:'Recon',coa:'Accounts'})[k]).join(', '),total:st.findings.length,open:cnt('open'),client:cnt('client'),fixed:cnt('fixed'),ignored:cnt('ignored'),txns:st.model?st.model.txns.length:0}));
+    await withTimeout(db.collection('clients/'+key+'/reviews').add({period,at:now,reviewer:by,files:Object.values(st.files).join(', ').slice(0,400),kinds:Object.keys(KINDS).filter(k=>st.rep[k]).map(k=>({gl:'GL',pl:'P&L',bs:'BS',cf:'Cash flow',ar_aging:'A/R aging',ap_aging:'A/P aging',recon:'Recon',coa:'Accounts',inventory_summary:'Inventory summary',inventory_detail:'Inventory detail'})[k]).join(', '),total:st.findings.length,open:cnt('open'),client:cnt('client'),fixed:cnt('fixed'),ignored:cnt('ignored'),txns:st.model?st.model.txns.length:0}));
     msg(`Review saved for ${name}.`);await loadHistory();refreshClients();
   }catch(e){msg(e&&e.code==='quota_exceeded'?'Storage is full: '+e.message:('Save failed: '+(e&&e.message||'unknown error')),true)}
   finally{st.saving=false;updateReviewControls();qRender()}
@@ -2803,7 +2838,7 @@ async function qPull(refresh=false){
   const rangeInputs=Object.fromEntries(['qMonths','qGl','qFinFrom','qGlFrom'].map(id=>[id,$('#'+id).value]));if(rangeInputs.qMonths!=='custom')rangeInputs.qFinFrom='';if(rangeInputs.qGl!=='custom')rangeInputs.qGlFrom='';
   Q.busy=true;qRender();const originalHash=location.hash;
   // Keep the working copy untouched until every new report has been fetched and parsed.
-  const ok=[],errs=[],none=[],reports=blankReports(),files={},glParts=[];
+  const ok=[],errs=[],none=[],inventoryWarnings=[],reports=blankReports(),files={},glParts=[];
   const q=p=>'/api/qbo/report?'+new URLSearchParams({realm,...p}).toString();
   let backup=null,applied=false;
   try{
@@ -2820,6 +2855,22 @@ async function qPull(refresh=false){
       try{const r=await api(q({kind:k,name,...p}));if(r.empty){none.push(KINDS[k]);continue}
         reports[k]=parseReportObject(k,r.grid);files[k]=r.label;if(k==='pl')reports.pl.fiscalYearStartMonth=info.fiscalYearStartMonth;ok.push(KINDS[k])}
       catch(e){if(e.status===401||e.code==='reconnect')throw e;errs.push(KINDS[k]+': '+e.message)}
+    }
+    // Inventory is an optional supporting schedule. A company without stock
+    // or a report-specific error must not prevent the core review from saving.
+    if(info.inventoryTracking!==false){
+      for(const [k,p] of [['inventory_summary',{asof:pe}],['inventory_detail',{start:pe.slice(0,7)+'-01',end:pe}]]){
+        qMsg('Pulling '+KINDS[k]+'…');
+        try{
+          const r=await api(q({kind:k,name,...p}));
+          if(r.empty){none.push(KINDS[k]);continue}
+          if(!r.report||r.report.endDate!==pe)throw new Error('Inventory report date did not match this review.');
+          reports[k]=r.report;files[k]=r.label;ok.push(KINDS[k]);
+        }catch(e){
+          if(e.status===401||e.code==='reconnect')throw e;
+          inventoryWarnings.push(KINDS[k]+': '+e.message);
+        }
+      }
     }
     const glRange=async(a,b,depth)=>{
       try{const r=await api(q({kind:'gl',name,start:a,end:b,cls:info.classTracking?'1':'0',mc:info.multiCurrency?'1':'0'}));if(r.empty)return;glParts.push({label:r.label,obj:parseReportObject('gl',r.grid)})}
@@ -2849,7 +2900,7 @@ async function qPull(refresh=false){
     for(const x of ch.modified){const a=x.before.id,b=x.after.id;if(st.note[a]!=null&&st.note[b]==null)st.note[b]=st.note[a];if(st.qtext[a]!=null&&st.qtext[b]==null)st.qtext[b]=st.qtext[a];st.status[b]='open'}
     markWorkspace();await saveWorkspace(prior?'QuickBooks refresh':'Initial QuickBooks pull',true);
     recompute();location.hash=sameReview?originalHash||'findings':'findings';qLoad(realm).catch(()=>{});
-    qMsg('Pulled from QuickBooks for '+name+': '+ok.join(', ')+'. '+(none.length?'No data for the period: '+none.join(', ')+'. ':'')+(st.rep.recon?'Reconciliation summary kept alongside the pulled reports.':'Upload the Accounting → Reconcile → Summary file to add the reconciliation checks.')+' Saved to Neon.');msg('');
+    qMsg('Pulled from QuickBooks for '+name+': '+ok.join(', ')+'. '+(none.length?'No data for the period: '+none.join(', ')+'. ':'')+(st.rep.recon?'Reconciliation summary kept alongside the pulled reports.':'Upload the Accounting → Reconcile → Summary file to add the reconciliation checks.')+' Saved to Neon.'+(inventoryWarnings.length?' Inventory not loaded: '+inventoryWarnings.join(' · ')+'. You can export the missing reports directly in QuickBooks.':''),!!inventoryWarnings.length);msg('');
   }catch(e){
     if(applied){if(backup)applyWorkspace(backup);else{resetAll();renderKinds()}location.hash=originalHash}
     if(e.code==='reconnect')await qLoad().catch(()=>{});
